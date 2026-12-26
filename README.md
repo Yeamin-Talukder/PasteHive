@@ -87,6 +87,24 @@ other on your Wi-Fi or wired network and talk directly, encrypted.
   brought back for a few seconds.
 - Copying the same thing again moves it to the top instead of adding a
   duplicate.
+- Finds pictures by the words in them. macOS and Windows do the reading, on
+  your device.
+- You choose how many entries and pictures to keep, and whether old ones are
+  deleted by themselves.
+
+**Pasting (Windows and macOS)**
+
+- Formatting is kept: fonts, colors, links and tables paste as they were
+  copied. Hold Shift to paste plain text, or make that the rule in Settings.
+- Mark several entries and paste them together, or one after another with a
+  shortcut that works in any app.
+- Save texts you use often as **snippets**, with names and folders.
+
+**Text tools, in the preview**
+
+- Change the case, trim spaces, join lines, tidy JSON, or take the trackers
+  out of links before pasting. The entry itself stays as it was.
+- Show a text or a link as a QR code, to open it on a phone.
 
 **Clipboard sync**
 
@@ -106,8 +124,11 @@ other on your Wi-Fi or wired network and talk directly, encrypted.
 - No taskbar button and no Dock icon. A tray icon (Windows) or menu bar icon
   (macOS) offers Show Clipboard, Sync Settings, Pause Capturing, start at
   login, Clear History and Quit.
-- Opens when the pointer rests at the top middle of any screen. Closes when
-  the pointer leaves, on Esc, or when you click elsewhere.
+- Opens when the pointer rests at the top middle of any screen, or with
+  Ctrl+Alt+V (Control-Option-V on a Mac) from any app. The edge and the
+  shortcut can be changed or switched off in **Settings**, the gear at the
+  bottom of the panel. Closes when the pointer leaves, on Esc, or when you
+  click elsewhere.
 - Picking an entry pastes it straight into the app you were working in.
 - Light and dark appearance, an opaque fallback when more contrast is
   requested, and no motion when reduced motion is on.
@@ -186,7 +207,11 @@ Sync is off until you switch it on, and no network port is opened before then.
 3. On one device, choose the other under **Nearby Devices** and press
    **Connect**.
 4. The other device shows the request with a six-digit code. Check that both
-   show the same code, then press **Accept**.
+   show the same code, then press **Accept** there and **Codes Match** on the
+   first one.
+
+Pairing needs a version later than 1.0.3 on both devices. Devices that are
+paired already keep syncing with older ones.
 
 From then on, what you copy on either one is put on the other's clipboard and
 added to its list. Pairing a third device with any member of the group makes it
@@ -219,13 +244,20 @@ Things to know:
 | --- | --- |
 | Type | Search |
 | Up / Down | Move through the list |
+| Ctrl+Alt+V (Control-Option-V) | Open or close the panel, from any app |
 | Enter | Paste the selected entry where you were typing, and close |
+| Shift+Enter, Shift+click | Paste it as plain text |
+| Ctrl+1 to 9 (Cmd+1 to 9) | Paste that row; hold Ctrl or Cmd to see the numbers |
+| Ctrl+Enter, Ctrl+click (Cmd) | Mark an entry, to paste several |
+| Ctrl+Alt+N (Control-Option-N) | Paste the next of the marked entries, from any app |
+| Ctrl+S (Cmd+S) | Save the selected text as a snippet |
+| Ctrl+O (Cmd+O) | Open the snippets; there, Ctrl+N makes one and Ctrl+E edits one |
 | Space | Preview the selected entry (while the search field is empty) |
 | Tab / Shift+Tab | Next / previous filter |
 | Delete | Delete the selected entry (while the search field is empty) |
 | Ctrl+Z (Cmd+Z) | Bring back the entry just deleted |
 | Ctrl+P (Cmd+P) | Pin or unpin the selected entry |
-| Esc | Close the preview, clear the search, reset the filter, then close |
+| Esc | Close the preview, clear the marks, the search and the filter, then close |
 
 Windows does not deliver a paste to a program running as administrator, so
 nothing is pasted there; the entry is still on the clipboard.
@@ -248,10 +280,16 @@ nothing is pasted there; the entry is still on the clipboard.
   name over UDP (port 45817, multicast group 239.255.77.67 and broadcast) so
   that others on the same network can find them. What you copy is sent only
   to devices you have accepted.
-- **Stored on your device, unencrypted.** History is kept in `history.json` in
-  the app's support folder as plain text, copied pictures as PNG files in an
-  `images` folder beside it (at most 40 unpinned ones), and the group's key in
-  `sync.json`. Anyone with access to your user account can read them.
+- **Saved text is encrypted on computers.** The history and the snippets are
+  kept in the app's support folder, encrypted with ChaCha20-Poly1305. The key
+  is kept by the system: in the login keychain on a Mac, and encrypted for
+  your account by Windows. That protects a copy of the files, as in a backup.
+  It does not protect against a program running under your own account, which
+  can ask for the key as PasteHive does. If the system will not keep a key,
+  the history stays unencrypted, and Settings says so.
+- **Not encrypted:** copied pictures and received files, which are ordinary
+  files in the same folder, and the group's key in `sync.json`. On Android the
+  history is a plain file in the app's private storage.
 - **Not independently reviewed.** The protocol is assembled from standard parts
   but was written for this app and has not had a security audit. Do not rely on
   it for secrets you could not afford to leak.
@@ -282,7 +320,8 @@ do not need it.
 
 **Does it capture passwords?**
 It records whatever is copied. Use **Pause Capturing** before copying something
-you do not want kept, or delete the entry afterwards.
+you do not want kept, or delete the entry afterwards. In **Settings**, old
+entries can be deleted automatically.
 
 ## Build from source
 
@@ -338,6 +377,9 @@ than your history) and quit:
 $env:SYNC_CLIPBOARD_SMOKE = "$PWD\build\smoke.json"; .\build\windows\x64\runner\Debug\pastehive.exe
 ```
 
+Set `SYNC_CLIPBOARD_SMOKE_KEEP_CLIPBOARD` as well to leave the system clipboard
+alone, which matters when another clipboard manager is running.
+
 ### How the glass is drawn
 
 The two desktop systems need different approaches.
@@ -360,6 +402,9 @@ The two desktop systems need different approaches.
 | `lib/src/history/` | Entries, the history list, saving to disk |
 | `lib/src/shell/` | The top-edge gesture and opening/closing the panel |
 | `lib/src/platform/` | `ports.dart` (interfaces) and `native_ports.dart` (the real desktop, via `nativeapi`) |
+| `lib/src/settings/` | What the user can choose, and how shortcuts are written |
+| `lib/src/storage/` | Encrypted files, and where their key is kept |
+| `lib/src/snippets/`, `lib/src/text/` | Saved texts, and the changes a preview offers |
 | `lib/src/sync/` | Group key, encrypted channel, the sync service, and `network.dart` (real UDP and TCP) |
 | `lib/src/ui/` | The panel, its animation, and the sync settings view |
 | `lib/src/mobile/` | The Android app |

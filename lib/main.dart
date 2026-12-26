@@ -69,7 +69,9 @@ Future<void> main() async {
   var encrypted = false;
   if (checking) {
     history = await SmokeRun.demoHistory(images);
-    snippets = SnippetLibrary();
+    snippets = SnippetLibrary()
+      ..add(name: 'Home Address', folder: 'Personal', text: '1 Example Street')
+      ..add(name: 'Thank You', text: 'Thank you for your message.');
     trace('demo history ready');
   } else {
     // The app used to keep its data under another name.

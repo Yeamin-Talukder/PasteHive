@@ -37,6 +37,10 @@ class SmokeRun {
 
   static const environmentVariable = 'SYNC_CLIPBOARD_SMOKE';
 
+  /// Set to anything, this leaves the system clipboard alone: whatever is
+  /// put there, another clipboard manager in use would record.
+  static const keepClipboardVariable = 'SYNC_CLIPBOARD_SMOKE_KEEP_CLIPBOARD';
+
   /// The path asked for, or null when this is a normal launch.
   static String? get requestedPath {
     final path = Platform.environment[environmentVariable];
@@ -165,13 +169,27 @@ class SmokeRun {
       };
       report['picture'] = await _savePicture();
       opened.stop();
+      for (final page in const [PanelPage.settings, PanelPage.snippets]) {
+        shell.page.value = page;
+        await Future<void>.delayed(const Duration(milliseconds: 600));
+        report['${page.name}Picture'] = await _savePicture('-${page.name}');
+      }
+      shell.page.value = PanelPage.history;
+      report['shortcut'] = _tryShortcut();
 
       // Copy through the system clipboard and see it come back as an entry.
       // Only when the clipboard holds text, which can be put back afterwards;
       // an image or a file on the clipboard would be lost, so it is left alone.
-      final previous = await na.Clipboard.instance.readTextAsync();
+      final leaveClipboard = Platform.environment.containsKey(
+        keepClipboardVariable,
+      );
+      final previous = leaveClipboard
+          ? null
+          : await na.Clipboard.instance.readTextAsync();
       if (previous == null) {
-        report['clipboardRoundTrip'] = 'skipped: clipboard holds no text';
+        report['clipboardRoundTrip'] = leaveClipboard
+            ? 'skipped: asked to leave the clipboard alone'
+            : 'skipped: clipboard holds no text';
       } else {
         final marker = 'smoke ${DateTime.now().microsecondsSinceEpoch}';
         report['clipboardWrite'] = na.Clipboard.instance.writeText(marker);
@@ -264,9 +282,20 @@ class SmokeRun {
     await shell.quit();
   }
 
+  /// Whether the system hands out a shortcut that works from any app. One
+  /// that nobody uses is taken for a moment and given back.
+  String _tryShortcut() {
+    const keys = 'Ctrl+Alt+Shift+F11';
+    final shortcuts = NativeShortcuts();
+    if (!shortcuts.isSupported) return 'not supported';
+    if (!shortcuts.register(keys, () {})) return 'refused';
+    shortcuts.unregister(keys);
+    return 'registered';
+  }
+
   /// Saves what the app has drawn in its window, as a PNG. The glass in it is
   /// over a blurred picture of this screen; nothing behind it is readable.
-  Future<String> _savePicture() async {
+  Future<String> _savePicture([String suffix = '']) async {
     final boundary = captureKey.currentContext?.findRenderObject();
     if (boundary is! RenderRepaintBoundary) return 'no boundary to capture';
     final pixelRatio =
@@ -275,7 +304,7 @@ class SmokeRun {
     final data = await image.toByteData(format: ui.ImageByteFormat.png);
     image.dispose();
     if (data == null) return 'could not encode';
-    final path = outputPath.replaceFirst(RegExp(r'\.[^.\\/]*$'), '.png');
+    final path = outputPath.replaceFirst(RegExp(r'\.[^.\\/]*$'), '$suffix.png');
     await File(path).writeAsBytes(data.buffer.asUint8List(), flush: true);
     return path;
   }
