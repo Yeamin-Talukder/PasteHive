@@ -231,7 +231,7 @@ Sync is off until you switch it on, and no network port is opened before then.
    show the same code, then press **Accept** there and **Codes Match** on the
    first one.
 
-Pairing needs a version later than 1.0.3 on both devices. Devices that are
+Pairing needs version 1.1.0 or later on both devices. Devices that are
 paired already keep syncing with older ones.
 
 From then on, what you copy on either one is put on the other's clipboard and
