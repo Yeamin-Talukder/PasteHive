@@ -372,6 +372,8 @@ class _PanelSceneState extends State<PanelScene>
               hasMaterial: _hasMaterial,
               tabs: _tabsFor(PanelPage.snippets),
               newText: _newSnippet,
+              lastCopied: _lastCopiedText,
+              clock: widget.clock,
               onPick: widget.onCopyText!,
               onDone: () => page.value = PanelPage.history,
             ),
@@ -444,6 +446,20 @@ class _PanelSceneState extends State<PanelScene>
       },
       child: child,
     );
+  }
+
+  String? _lastCopiedText() {
+    ClipboardEntry? newest;
+    for (final entry in widget.history.entries) {
+      if (entry.kind == EntryKind.image || entry.kind == EntryKind.files) {
+        continue;
+      }
+      // Pinned entries come first, however old they are.
+      if (newest == null || entry.copiedAt.isAfter(newest.copiedAt)) {
+        newest = entry;
+      }
+    }
+    return newest?.text;
   }
 
   bool get _hasSnippets => widget.snippets != null && widget.onCopyText != null;

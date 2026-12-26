@@ -99,6 +99,10 @@ other on your Wi-Fi or wired network and talk directly, encrypted.
 - Mark several entries and paste them together, or one after another with a
   shortcut that works in any app.
 - Save texts you use often as **snippets**, with names and folders.
+- Snippets can have blanks. `Hi {{Name}}, see you on {{date}}` asks for the name
+  when you paste it and puts today's date in by itself. `{{date}}`,
+  `{{short date}}`, `{{time}}` and `{{clipboard}}` (the text copied last) fill
+  themselves in; anything else between the braces is asked for.
 
 **Shelf (Windows and macOS)**
 

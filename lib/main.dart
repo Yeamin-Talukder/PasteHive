@@ -74,7 +74,10 @@ Future<void> main() async {
     history = await SmokeRun.demoHistory(images);
     snippets = SnippetLibrary()
       ..add(name: 'Home Address', folder: 'Personal', text: '1 Example Street')
-      ..add(name: 'Thank You', text: 'Thank you for your message.');
+      ..add(
+        name: 'Thank You',
+        text: 'Hi {{Name}},\n\nthank you for your message of {{date}}.',
+      );
     shelf = await SmokeRun.demoShelf(images);
     trace('demo history ready');
   } else {

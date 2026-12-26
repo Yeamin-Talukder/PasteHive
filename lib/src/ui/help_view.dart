@@ -103,6 +103,14 @@ class HelpView extends StatelessWidget {
                       ('Delete', mac ? '⌦' : 'Delete'),
                       ('Undo a delete', command('Z')),
                     ]),
+                    ..._section(palette, 'Snippets That Fill In', [
+                      (
+                        'Write “Hi {{Name}}” in a snippet, and pasting it asks '
+                            'for the name. {{date}}, {{time}} and '
+                            '{{clipboard}} fill themselves in.',
+                        null,
+                      ),
+                    ]),
                     if (hasShelf)
                       ..._section(palette, 'The Shelf', [
                         (

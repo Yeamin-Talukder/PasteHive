@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
+import 'package:pastehive/src/snippets/blanks.dart';
 import 'package:pastehive/src/snippets/snippets.dart';
 import 'package:pastehive/src/storage/key_keeper.dart';
 import 'package:pastehive/src/storage/text_file.dart';
@@ -95,6 +96,54 @@ void main() {
     });
   });
 
+  group('blanks', () {
+    final now = DateTime(2026, 12, 6, 0, 5);
+
+    test('are asked for once each, in order, whatever their case', () {
+      final template = SnippetTemplate(
+        '{{Name}} {{date}} {{ name }} {{Order  no}} {{}} {{a\nb}} {single}',
+      );
+      final automatic = SnippetTemplate.automatic(now: now);
+      expect(template.questions(automatic), ['Name', 'Order  no']);
+      expect(
+        template.fill(automatic, {'Name': 'Ann', 'Order  no': '7'}),
+        'Ann 6 December 2026 Ann 7 {{}} {{a\nb}} {single}',
+      );
+    });
+
+    test('date and time fill themselves in', () {
+      final template = SnippetTemplate('{{Short Date}} {{TIME}}');
+      String at(DateTime when, {bool use24Hours = false}) => template.fill(
+        SnippetTemplate.automatic(now: when, use24Hours: use24Hours),
+        const {},
+      );
+      expect(at(now), '2026-12-06 12:05 AM');
+      expect(at(DateTime(2026, 1, 31, 12)), '2026-01-31 12:00 PM');
+      expect(
+        at(DateTime(2026, 1, 31, 15, 7), use24Hours: true),
+        '2026-01-31 15:07',
+      );
+    });
+
+    test('the copied text is asked for when there is none', () {
+      final template = SnippetTemplate('see {{clipboard}}');
+      expect(template.questions(SnippetTemplate.automatic(now: now)), [
+        'clipboard',
+      ]);
+      // What is filled in is taken as it is, braces and all.
+      final automatic = SnippetTemplate.automatic(
+        now: now,
+        copied: r'{{date}} $1',
+      );
+      expect(template.questions(automatic), isEmpty);
+      expect(template.fill(automatic, const {}), r'see {{date}} $1');
+    });
+
+    test('a plain text has none', () {
+      expect(SnippetTemplate('a {b} c').hasBlanks, isFalse);
+    });
+  });
+
   group('view', () {
     late SnippetLibrary library;
     late List<String> picked;
@@ -126,6 +175,8 @@ void main() {
               onPick: picked.add,
               onDone: () => done++,
               newText: newText,
+              lastCopied: () => 'copied last',
+              clock: () => DateTime(2026, 12, 6, 14, 5),
             ),
           ),
         ),
@@ -189,6 +240,90 @@ void main() {
       expect(done, 1);
     });
 
+    testWidgets('asks for what is left open, then pastes', (tester) async {
+      library.add(
+        text: 'Hi {{Name}}, order {{Number}} of {{date}}: {{clipboard}}',
+        name: 'AAA',
+      );
+      await pump(tester);
+      await tester.tap(find.text('AAA'));
+      await tester.pump();
+      expect(picked, isEmpty);
+      expect(
+        find.text(
+          'Hi {{Name}}, order {{Number}} of 6 December 2026: copied last',
+        ),
+        findsOneWidget,
+      );
+      // The keyboard is in the first blank without a click.
+      expect(
+        tester
+            .state<EditableTextState>(find.byType(EditableText).at(0))
+            .widget
+            .focusNode
+            .hasFocus,
+        isTrue,
+      );
+      await tester.enterText(find.byType(TextField).at(0), 'Ann');
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pump();
+      expect(picked, isEmpty);
+      final second = tester.widget<TextField>(find.byType(TextField).at(1));
+      expect(
+        tester
+            .state<EditableTextState>(find.byType(EditableText).at(1))
+            .widget
+            .focusNode
+            .hasFocus,
+        isTrue,
+      );
+      expect(second.controller!.text, isEmpty);
+      await tester.enterText(find.byType(TextField).at(1), '7');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      expect(picked, ['Hi Ann, order 7 of 6 December 2026: copied last']);
+    });
+
+    testWidgets('pastes at once when everything fills itself in', (
+      tester,
+    ) async {
+      library.add(text: '{{short date}} {{time}}', name: 'AAA');
+      await pump(tester);
+      await tester.tap(find.text('AAA'));
+      expect(picked, ['2026-12-06 2:05 PM']);
+    });
+
+    testWidgets('can paste braces as written, or not at all', (tester) async {
+      library.add(text: 'a {{b}}', name: 'AAA');
+      await pump(tester);
+      await tester.tap(find.text('AAA'));
+      await tester.pump();
+      await tester.tap(find.text('Paste As Written'));
+      expect(picked, ['a {{b}}']);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Search Snippets'), findsOneWidget);
+      expect(done, 0);
+      expect(picked, hasLength(1));
+    });
+
+    testWidgets('the editor puts blanks in at the cursor', (tester) async {
+      await pump(tester, newText: 'Hi !');
+      final field = find.byType(TextField).at(2);
+      final text = tester.widget<TextField>(field).controller!;
+      text.selection = const TextSelection.collapsed(offset: 3);
+      await tester.ensureVisible(find.text('Ask Me…'));
+      await tester.tap(find.text('Ask Me…'));
+      await tester.pump();
+      expect(text.text, 'Hi {{Name}}!');
+      expect(text.selection.textInside(text.text), 'Name');
+      text.selection = TextSelection.collapsed(offset: text.text.length);
+      await tester.ensureVisible(find.text('Date'));
+      await tester.tap(find.text('Date'));
+      await tester.pump();
+      expect(text.text, 'Hi {{Name}}!{{date}}');
+    });
+
     testWidgets('deletes one, and brings it back', (tester) async {
       await pump(tester);
       await tester.tap(find.bySemanticsLabel('Delete'));
@@ -204,6 +339,14 @@ void main() {
       await pump(tester, textScale: 2);
       expect(tester.takeException(), isNull);
       await chord(tester, LogicalKeyboardKey.keyN);
+      expect(tester.takeException(), isNull);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      library.add(text: 'Hi {{Name}}', name: 'AAA');
+      await tester.pump();
+      await tester.pump();
+      await tester.tap(find.text('AAA'));
+      await tester.pump();
+      expect(find.text('Fill In'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });
