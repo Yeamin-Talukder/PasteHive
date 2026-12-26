@@ -150,6 +150,31 @@ abstract interface class PanelWindowPort {
   void Function() watchBlur(void Function() onBlur);
 }
 
+/// Keyboard shortcuts that work whatever app is in front.
+abstract interface class ShortcutPort {
+  bool get isSupported;
+
+  /// Calls [onPressed] whenever [keys] (such as `Ctrl+Alt+V`) are pressed.
+  /// Returns false when they cannot be had, as when another app has them.
+  bool register(String keys, void Function() onPressed);
+
+  void unregister(String keys);
+}
+
+/// For systems without them, and for tests that do not care.
+class NoShortcuts implements ShortcutPort {
+  const NoShortcuts();
+
+  @override
+  bool get isSupported => false;
+
+  @override
+  bool register(String keys, void Function() onPressed) => false;
+
+  @override
+  void unregister(String keys) {}
+}
+
 /// What the tray icon and its menu can ask for.
 class TrayActions {
   const TrayActions({

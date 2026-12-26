@@ -355,6 +355,32 @@ class NativePanelWindow implements PanelWindowPort {
   }
 }
 
+class NativeShortcuts implements ShortcutPort {
+  // Held for as long as they are registered; see [NativeTray].
+  final Map<String, na.Shortcut> _registered = {};
+
+  @override
+  bool get isSupported => na.ShortcutManager.instance.isSupported();
+
+  @override
+  bool register(String keys, void Function() onPressed) {
+    unregister(keys);
+    final shortcut = na.ShortcutManager.instance
+        .registerWithAcceleratorAndCallback(keys, onPressed);
+    if (shortcut == null) return false;
+    _registered[keys] = shortcut;
+    return true;
+  }
+
+  @override
+  void unregister(String keys) {
+    final shortcut = _registered.remove(keys);
+    if (shortcut == null) return;
+    na.ShortcutManager.instance.unregisterWithId(shortcut.id);
+    shortcut.dispose();
+  }
+}
+
 class NativeTray implements TrayPort {
   static const _tooltip = 'PasteHive';
 

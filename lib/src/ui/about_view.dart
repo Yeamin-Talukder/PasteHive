@@ -6,6 +6,7 @@ import '../update/app_info.dart';
 import '../update/update_service.dart';
 import 'panel_palette.dart';
 import 'panel_surface.dart';
+import 'panel_widgets.dart';
 
 /// The About view: what the app is, who makes it, where its source and
 /// website are, and its updates.
@@ -39,7 +40,7 @@ class AboutView extends StatelessWidget {
           hasMaterial: hasMaterial,
           builder: (context, palette) => Column(
             children: [
-              _Header(palette: palette, onDone: onDone),
+              PanelHeader('About', palette: palette, onDone: onDone),
               Expanded(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
@@ -48,13 +49,13 @@ class AboutView extends StatelessWidget {
                     children: [
                       _buildIdentity(palette),
                       const SizedBox(height: 22),
-                      _SectionLabel('Updates', palette: palette),
+                      PanelSectionLabel('Updates', palette: palette),
                       ListenableBuilder(
                         listenable: updates,
                         builder: (context, _) => _buildUpdates(palette),
                       ),
                       const SizedBox(height: 22),
-                      _SectionLabel('About', palette: palette),
+                      PanelSectionLabel('About', palette: palette),
                       _buildDetails(palette),
                     ],
                   ),
@@ -68,7 +69,7 @@ class AboutView extends StatelessWidget {
   }
 
   Widget _buildIdentity(PanelPalette palette) {
-    return _Card(
+    return PanelCard(
       palette: palette,
       child: Row(
         children: [
@@ -169,7 +170,7 @@ class AboutView extends StatelessWidget {
       detail = 'PasteHive asks GitHub for the newest version.';
     }
 
-    return _Card(
+    return PanelCard(
       palette: palette,
       emphasized: available && !updates.busy,
       child: Column(
@@ -242,7 +243,7 @@ class AboutView extends StatelessWidget {
               ),
             ],
           ),
-          _Divider(palette: palette),
+          PanelDivider(palette: palette),
           Row(
             children: [
               Expanded(
@@ -276,7 +277,7 @@ class AboutView extends StatelessWidget {
   }
 
   Widget _buildDetails(PanelPalette palette) {
-    return _Card(
+    return PanelCard(
       palette: palette,
       child: Column(
         children: [
@@ -286,28 +287,28 @@ class AboutView extends StatelessWidget {
             palette: palette,
             onOpen: () => onOpenLink(kDeveloperUrl),
           ),
-          _Divider(palette: palette),
+          PanelDivider(palette: palette),
           _DetailRow(
             label: 'Website',
             value: 'yeamin-talukder.github.io/PasteHive',
             palette: palette,
             onOpen: () => onOpenLink(kWebsiteUrl),
           ),
-          _Divider(palette: palette),
+          PanelDivider(palette: palette),
           _DetailRow(
             label: 'Source Code',
             value: 'github.com/$kRepository',
             palette: palette,
             onOpen: () => onOpenLink(kRepositoryUrl),
           ),
-          _Divider(palette: palette),
+          PanelDivider(palette: palette),
           _DetailRow(
             label: 'Report a Problem',
             value: 'GitHub Issues',
             palette: palette,
             onOpen: () => onOpenLink(kIssuesUrl),
           ),
-          _Divider(palette: palette),
+          PanelDivider(palette: palette),
           _DetailRow(
             label: 'License',
             value: kLicenseName,
@@ -393,106 +394,6 @@ class _DetailRow extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _Header extends StatelessWidget {
-  const _Header({required this.palette, required this.onDone});
-
-  final PanelPalette palette;
-  final VoidCallback onDone;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: PanelButton(
-              label: 'Clipboard',
-              icon: CupertinoIcons.chevron_left,
-              palette: palette,
-              onPressed: onDone,
-            ),
-          ),
-          const Text(
-            'About',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SectionLabel extends StatelessWidget {
-  const _SectionLabel(this.text, {required this.palette});
-
-  final String text;
-  final PanelPalette palette;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 2, bottom: 8),
-      child: Semantics(
-        header: true,
-        child: Text(
-          text,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: palette.secondaryLabel,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Card extends StatelessWidget {
-  const _Card({
-    required this.palette,
-    required this.child,
-    this.emphasized = false,
-  });
-
-  final PanelPalette palette;
-  final Widget child;
-
-  /// Stands out: there is something here to act on.
-  final bool emphasized;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: emphasized ? palette.rowSelected : palette.rowHover,
-        borderRadius: BorderRadius.circular(12),
-        border: emphasized ? Border.all(color: palette.accent) : null,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: child,
-      ),
-    );
-  }
-}
-
-class _Divider extends StatelessWidget {
-  const _Divider({required this.palette});
-
-  final PanelPalette palette;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 9),
-      child: SizedBox(height: 1, child: ColoredBox(color: palette.separator)),
     );
   }
 }

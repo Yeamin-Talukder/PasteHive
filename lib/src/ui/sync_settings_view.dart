@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../sync/sync_service.dart';
 import 'panel_palette.dart';
 import 'panel_surface.dart';
+import 'panel_widgets.dart';
 
 /// The panel's sync view: switch sync on, see the devices nearby, ask one to
 /// sync, and answer the ones that ask.
@@ -66,7 +67,7 @@ class _SyncSettingsViewState extends State<SyncSettingsView> {
               final sync = widget.sync;
               return Column(
                 children: [
-                  _Header(palette: palette, onDone: widget.onDone),
+                  PanelHeader('Sync', palette: palette, onDone: widget.onDone),
                   Expanded(
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
@@ -80,20 +81,23 @@ class _SyncSettingsViewState extends State<SyncSettingsView> {
                           ],
                           if (sync.enabled) ...[
                             const SizedBox(height: 22),
-                            _SectionLabel('Syncing With', palette: palette),
+                            PanelSectionLabel('Syncing With', palette: palette),
                             ..._buildPeers(palette),
                             const SizedBox(height: 22),
-                            _SectionLabel('Nearby Devices', palette: palette),
+                            PanelSectionLabel(
+                              'Nearby Devices',
+                              palette: palette,
+                            ),
                             ..._buildNearby(palette),
                           ],
                           if (sync.enabled) ...[
                             const SizedBox(height: 22),
-                            _SectionLabel('History', palette: palette),
+                            PanelSectionLabel('History', palette: palette),
                             _buildHistory(palette),
                           ],
                           if (widget.autoCopyOn != null) ...[
                             const SizedBox(height: 22),
-                            _SectionLabel('This Phone', palette: palette),
+                            PanelSectionLabel('This Phone', palette: palette),
                             _buildAutoCopy(palette),
                           ],
                           if (sync.hasKey) ...[
@@ -115,7 +119,7 @@ class _SyncSettingsViewState extends State<SyncSettingsView> {
 
   Widget _buildSwitch(PanelPalette palette) {
     final sync = widget.sync;
-    return _Card(
+    return PanelCard(
       palette: palette,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -165,7 +169,7 @@ class _SyncSettingsViewState extends State<SyncSettingsView> {
   Widget _buildRequest(PanelPalette palette, PairRequest request) {
     return Semantics(
       liveRegion: true,
-      child: _Card(
+      child: PanelCard(
         palette: palette,
         emphasized: true,
         child: Column(
@@ -222,12 +226,12 @@ class _SyncSettingsViewState extends State<SyncSettingsView> {
       ];
     }
     return [
-      _Card(
+      PanelCard(
         palette: palette,
         child: Column(
           children: [
             for (final (index, peer) in peers.indexed) ...[
-              if (index > 0) _Divider(palette: palette),
+              if (index > 0) PanelDivider(space: 8, palette: palette),
               Row(
                 children: [
                   Icon(
@@ -281,12 +285,12 @@ class _SyncSettingsViewState extends State<SyncSettingsView> {
           style: TextStyle(color: palette.secondaryLabel),
         )
       else
-        _Card(
+        PanelCard(
           palette: palette,
           child: Column(
             children: [
               for (final (index, device) in devices.indexed) ...[
-                if (index > 0) _Divider(palette: palette),
+                if (index > 0) PanelDivider(space: 8, palette: palette),
                 Row(
                   children: [
                     Icon(
@@ -342,7 +346,7 @@ class _SyncSettingsViewState extends State<SyncSettingsView> {
     final waiting = outgoing.state == OutgoingState.waiting;
     return Semantics(
       liveRegion: true,
-      child: _Card(
+      child: PanelCard(
         palette: palette,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -395,7 +399,7 @@ class _SyncSettingsViewState extends State<SyncSettingsView> {
   Widget _buildHistory(PanelPalette palette) {
     final sync = widget.sync;
     final onSend = widget.onSendHistory;
-    return _Card(
+    return PanelCard(
       palette: palette,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -449,7 +453,7 @@ class _SyncSettingsViewState extends State<SyncSettingsView> {
 
   Widget _buildAutoCopy(PanelPalette palette) {
     final on = widget.autoCopyOn ?? false;
-    return _Card(
+    return PanelCard(
       palette: palette,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -550,107 +554,6 @@ class _SyncSettingsViewState extends State<SyncSettingsView> {
           },
         ),
       ],
-    );
-  }
-}
-
-class _Header extends StatelessWidget {
-  const _Header({required this.palette, required this.onDone});
-
-  final PanelPalette palette;
-  final VoidCallback onDone;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: PanelButton(
-              label: 'Clipboard',
-              icon: CupertinoIcons.chevron_left,
-              palette: palette,
-              onPressed: onDone,
-            ),
-          ),
-          const Text(
-            'Sync',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SectionLabel extends StatelessWidget {
-  const _SectionLabel(this.text, {required this.palette});
-
-  final String text;
-  final PanelPalette palette;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 2, bottom: 8),
-      child: Semantics(
-        header: true,
-        child: Text(
-          text,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: palette.secondaryLabel,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A rounded group of related controls.
-class _Card extends StatelessWidget {
-  const _Card({
-    required this.palette,
-    required this.child,
-    this.emphasized = false,
-  });
-
-  final PanelPalette palette;
-  final Widget child;
-
-  /// Stands out from the other cards: something is waiting for an answer.
-  final bool emphasized;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: emphasized ? palette.rowSelected : palette.rowHover,
-        borderRadius: BorderRadius.circular(12),
-        border: emphasized ? Border.all(color: palette.accent) : null,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: child,
-      ),
-    );
-  }
-}
-
-class _Divider extends StatelessWidget {
-  const _Divider({required this.palette});
-
-  final PanelPalette palette;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: SizedBox(height: 1, child: ColoredBox(color: palette.separator)),
     );
   }
 }

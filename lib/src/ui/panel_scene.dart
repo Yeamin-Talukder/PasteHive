@@ -22,6 +22,10 @@ typedef BackdropPreparer = Future<ui.Image?> Function(
   double pixelRatio,
 );
 
+/// Builds one of the panel's views. [hasMaterial] says whether something
+/// translucent is behind it, and [onDone] goes back to the list.
+typedef PageBuilder = Widget Function(bool hasMaterial, VoidCallback onDone);
+
 /// Plays the panel's entrance and exit, and switches between its views.
 ///
 /// One spring drives everything that moves when the panel opens: the glass
@@ -40,6 +44,7 @@ class PanelScene extends StatefulWidget {
     this.onSendHistory,
     this.updates,
     this.onOpenLink,
+    this.buildSettings,
     this.prepareBackdrop = _blur,
     this.clock = DateTime.now,
   });
@@ -62,6 +67,9 @@ class PanelScene extends StatefulWidget {
 
   /// Opens a web address in the browser.
   final ValueChanged<String>? onOpenLink;
+
+  /// The Settings view; null leaves it, and the button for it, out.
+  final PageBuilder? buildSettings;
 
   /// Replaceable so tests need not wait for real image work.
   final BackdropPreparer prepareBackdrop;
@@ -278,8 +286,15 @@ class _PanelSceneState extends State<PanelScene>
             onOpenLink: widget.onOpenLink ?? (_) {},
             onDone: () => page.value = PanelPage.history,
           ),
-          // Nothing to show without updates; the list has no button for it.
-          PanelPage.about => const SizedBox.shrink(),
+          PanelPage.settings when widget.buildSettings != null => KeyedSubtree(
+            key: const ValueKey(PanelPage.settings),
+            child: widget.buildSettings!(
+              _hasMaterial,
+              () => page.value = PanelPage.history,
+            ),
+          ),
+          // Not available here; the list has no button for it either.
+          PanelPage.about || PanelPage.settings => const SizedBox.shrink(),
         },
       ),
     );
@@ -300,6 +315,9 @@ class _PanelSceneState extends State<PanelScene>
       onOpenAbout: page == null || updates == null
           ? null
           : () => page.value = PanelPage.about,
+      onOpenSettings: page == null || widget.buildSettings == null
+          ? null
+          : () => page.value = PanelPage.settings,
       updateAvailable: updates?.hasUpdate ?? false,
       pastesOnSelect: widget.controller.canPaste,
       clock: widget.clock,

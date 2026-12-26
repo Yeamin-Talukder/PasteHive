@@ -131,7 +131,9 @@ class _PhoneAppState extends State<PhoneApp> with WidgetsBindingObserver {
                       onOpenLink: shell.openLink,
                       onDone: () => shell.page.value = PanelPage.history,
                     ),
-                    PanelPage.about => const SizedBox.shrink(),
+                    // A phone has no panel to open and no shortcuts.
+                    PanelPage.about ||
+                    PanelPage.settings => const SizedBox.shrink(),
                   },
                 ),
               ),

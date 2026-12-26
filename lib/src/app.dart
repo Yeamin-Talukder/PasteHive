@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'app_shell.dart';
 import 'ui/panel_scene.dart';
+import 'ui/settings_view.dart';
 
 /// The app's one window: the clipboard panel.
 class ClipboardApp extends StatelessWidget {
@@ -33,6 +34,24 @@ class ClipboardApp extends StatelessWidget {
         onSendHistory: shell.shareHistory,
         updates: shell.updates,
         onOpenLink: shell.openLink,
+        buildSettings: shell.settings == null ? null : _buildSettings,
+      ),
+    );
+  }
+
+  Widget _buildSettings(bool hasMaterial, VoidCallback onDone) {
+    return ValueListenableBuilder(
+      valueListenable: shell.shortcutTaken,
+      builder: (context, taken, _) => SettingsView(
+        settings: shell.settings!,
+        history: shell.history,
+        hasMaterial: hasMaterial,
+        onDone: onDone,
+        shortcutTaken: taken,
+        onRecordingShortcut: shell.shortcuts.isSupported
+            ? shell.choosingShortcut
+            : null,
+        encrypted: shell.historyEncrypted,
       ),
     );
   }

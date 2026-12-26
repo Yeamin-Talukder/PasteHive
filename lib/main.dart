@@ -15,7 +15,10 @@ import 'src/mobile/mobile_main.dart';
 import 'src/history/file_vault.dart';
 import 'src/history/image_vault.dart';
 import 'src/platform/native_ports.dart';
+import 'src/platform/ports.dart';
+import 'src/settings/app_settings.dart';
 import 'src/shell/panel_controller.dart';
+import 'src/storage/key_keeper.dart';
 import 'src/sync/network.dart';
 import 'src/sync/sync_ports.dart';
 import 'src/sync/sync_service.dart';
@@ -25,6 +28,16 @@ import 'src/update/installers.dart';
 import 'src/update/running_version.dart';
 import 'src/update/update_ports.dart';
 import 'src/update/update_service.dart';
+
+/// The saved history: encrypted, with the key kept where the system keeps
+/// such things.
+Future<HistoryStore> _openHistory(Directory support) => openHistoryStore(
+  plain: File(path.join(support.path, 'history.json')),
+  sealed: File(path.join(support.path, 'history.enc')),
+  keeper: Platform.isWindows
+      ? WindowsProtectedKey(File(path.join(support.path, 'history.key')))
+      : const MacKeychain(),
+);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -53,18 +66,27 @@ Future<void> main() async {
         ? Directory(path.join(Directory.systemTemp.path, 'syncclip-check'))
         : Directory(path.join(supportDirectory.path, 'images')),
   );
+  final settings = SettingsController(
+    file: checking
+        ? null
+        : File(path.join(supportDirectory.path, 'settings.json')),
+  );
   final ClipboardHistory history;
+  var encrypted = false;
   if (checking) {
     history = await SmokeRun.demoHistory(images);
     trace('demo history ready');
   } else {
-    history = ClipboardHistory(
-      store: JsonFileHistoryStore(
-        File(path.join(supportDirectory.path, 'history.json')),
-      ),
-    );
     // The app used to keep its data under another name.
     await adoptDataFromFormerName(supportDirectory);
+    await settings.load();
+    final store = await _openHistory(supportDirectory);
+    encrypted = store is SealedHistoryStore;
+    history = ClipboardHistory(
+      store: store,
+      maxUnpinnedEntries: settings.value.maxEntries,
+      maxUnpinnedImages: settings.value.maxImages,
+    );
     await history.load();
     // Pictures are remembered by full path; point them at this folder.
     history.relocateImages(images.directory.path);
@@ -87,6 +109,9 @@ Future<void> main() async {
     ),
     clipboard: const NativeClipboard(),
     tray: NativeTray(),
+    settings: settings,
+    // A self-check does not take keys from the app that is running.
+    shortcuts: checking ? const NoShortcuts() : NativeShortcuts(),
     onQuit: () async => exit(0),
     images: images,
     // A self-check neither sends nor keeps files.
@@ -95,7 +120,9 @@ Future<void> main() async {
         : FileVault(Directory(path.join(supportDirectory.path, 'files'))),
     captureAtLaunch: !checking,
   );
-  shell.trace = trace;
+  shell
+    ..trace = trace
+    ..historyEncrypted = encrypted;
   shell.openLink = openLinkOnDesktop;
   shell.updates = UpdateService(
     currentVersion: await runningVersion(),

@@ -215,6 +215,34 @@ class FakeClipboard implements ClipboardPort {
   }
 }
 
+class FakeShortcuts implements ShortcutPort {
+  /// What is registered, by its keys.
+  final Map<String, void Function()> registered = {};
+
+  /// Keys another app has already taken.
+  final Set<String> taken = {};
+
+  @override
+  bool isSupported = true;
+
+  /// Pretends the user pressed [keys]. Returns whether anything listened.
+  bool press(String keys) {
+    final action = registered[keys];
+    action?.call();
+    return action != null;
+  }
+
+  @override
+  bool register(String keys, void Function() onPressed) {
+    if (taken.contains(keys)) return false;
+    registered[keys] = onPressed;
+    return true;
+  }
+
+  @override
+  void unregister(String keys) => registered.remove(keys);
+}
+
 class FakeTray implements TrayPort {
   FakeTray({this.supported = true});
 

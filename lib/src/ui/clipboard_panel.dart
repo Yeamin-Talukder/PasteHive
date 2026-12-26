@@ -30,6 +30,7 @@ class ClipboardPanel extends StatefulWidget {
     this.sync,
     this.onOpenSync,
     this.onOpenAbout,
+    this.onOpenSettings,
     this.updateAvailable = false,
     this.pastesOnSelect = false,
     this.touch = false,
@@ -60,6 +61,9 @@ class ClipboardPanel extends StatefulWidget {
 
   /// Opens the About view; null leaves its button out.
   final VoidCallback? onOpenAbout;
+
+  /// Opens the settings; null leaves the button out.
+  final VoidCallback? onOpenSettings;
 
   /// Whether a newer version of the app is waiting; marks the About button.
   final bool updateAvailable;
@@ -380,6 +384,7 @@ class _ClipboardPanelState extends State<ClipboardPanel> {
                 sync: widget.sync,
                 onOpenSync: widget.onOpenSync,
                 onOpenAbout: widget.onOpenAbout,
+                onOpenSettings: widget.onOpenSettings,
                 updateAvailable: widget.updateAvailable,
                 selectVerb: widget.pastesOnSelect ? 'Paste' : 'Copy',
                 showKeyHints: !widget.touch,
@@ -1363,6 +1368,7 @@ class _Footer extends StatelessWidget {
     required this.sync,
     required this.onOpenSync,
     required this.onOpenAbout,
+    required this.onOpenSettings,
     required this.updateAvailable,
     required this.selectVerb,
     required this.showKeyHints,
@@ -1380,6 +1386,7 @@ class _Footer extends StatelessWidget {
   final SyncSummary? sync;
   final VoidCallback? onOpenSync;
   final VoidCallback? onOpenAbout;
+  final VoidCallback? onOpenSettings;
   final bool updateAvailable;
 
   @override
@@ -1415,6 +1422,14 @@ class _Footer extends StatelessWidget {
               )
             else
               const SizedBox(width: 6),
+            if (onOpenSettings != null)
+              PanelIconButton(
+                icon: CupertinoIcons.gear,
+                label: 'Settings',
+                palette: palette,
+                size: 26,
+                onPressed: onOpenSettings!,
+              ),
             if (onOpenAbout != null) ...[
               const SizedBox(width: 4),
               // A dot when a newer version is waiting; the label says so too.

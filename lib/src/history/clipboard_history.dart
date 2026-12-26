@@ -25,10 +25,14 @@ class ClipboardHistory extends ChangeNotifier {
   final DateTime Function() _clock;
 
   /// Unpinned entries beyond this are dropped, oldest first.
-  final int maxUnpinnedEntries;
+  int maxUnpinnedEntries;
 
   /// Unpinned images beyond this are dropped, oldest first.
-  final int maxUnpinnedImages;
+  int maxUnpinnedImages;
+
+  /// Unpinned entries copied longer ago than this are dropped; null keeps
+  /// them however old they are.
+  Duration? maxAge;
 
   /// Copies longer than this many characters are not recorded.
   final int maxTextLength;
@@ -58,6 +62,30 @@ class ClipboardHistory extends ChangeNotifier {
   Future<void> load() async {
     _entries = _sorted(await _store.load());
     notifyListeners();
+    dropExpired();
+  }
+
+  /// Whether there is a saved history that could not be opened. The list
+  /// then starts empty and is not saved.
+  bool get isLocked => _store.isLocked;
+
+  /// How many entries the given limits would remove right now.
+  int countBeyond({required int entries, required int images, Duration? age}) =>
+      _entries.length - _within(_entries, entries, images, age).length;
+
+  /// Puts new limits in force, removing what is beyond them. Entries that go
+  /// this way stay on the other devices.
+  void applyLimits({required int entries, required int images, Duration? age}) {
+    maxUnpinnedEntries = entries;
+    maxUnpinnedImages = images;
+    maxAge = age;
+    dropExpired();
+  }
+
+  /// Removes entries that have grown too old, or are beyond the limits.
+  void dropExpired() {
+    final next = _trimmed(_entries);
+    if (next.length != _entries.length) _commit(next);
   }
 
   /// Points every picture entry at the file of the same name in [folder].
@@ -339,16 +367,26 @@ class ClipboardHistory extends ChangeNotifier {
     });
   }
 
-  List<ClipboardEntry> _trimmed(List<ClipboardEntry> sorted) {
+  List<ClipboardEntry> _trimmed(List<ClipboardEntry> sorted) =>
+      _within(sorted, maxUnpinnedEntries, maxUnpinnedImages, maxAge);
+
+  List<ClipboardEntry> _within(
+    List<ClipboardEntry> sorted,
+    int maxEntries,
+    int maxImages,
+    Duration? age,
+  ) {
+    final oldest = age == null ? null : _clock().toUtc().subtract(age);
     var unpinned = 0;
     var unpinnedImages = 0;
     return [
       for (final entry in sorted)
         if (entry.pinned ||
-            (++unpinned <= maxUnpinnedEntries &&
+            ((oldest == null || !entry.copiedAt.isBefore(oldest)) &&
+                ++unpinned <= maxEntries &&
                 // Images take far more room on disk than text does.
                 (entry.kind != EntryKind.image ||
-                    ++unpinnedImages <= maxUnpinnedImages)))
+                    ++unpinnedImages <= maxImages)))
           entry,
     ];
   }

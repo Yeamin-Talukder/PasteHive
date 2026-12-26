@@ -9,12 +9,13 @@ import 'history/clipboard_history.dart';
 import 'history/file_vault.dart';
 import 'history/image_vault.dart';
 import 'platform/ports.dart';
+import 'settings/app_settings.dart';
 import 'shell/panel_controller.dart';
 import 'sync/sync_service.dart';
 import 'update/update_service.dart';
 
 /// Which of the panel's views is showing.
-enum PanelPage { history, sync, about }
+enum PanelPage { history, sync, about, settings }
 
 /// The part of the app that keeps working while no window is on screen: it
 /// records what is copied, carries it to and from the other devices, owns the
@@ -29,6 +30,8 @@ class AppShell {
     required this._onQuit,
     this.images,
     this.receivedFiles,
+    this.settings,
+    this.shortcuts = const NoShortcuts(),
     this.captureAtLaunch = true,
     this.readRetryDelay = const Duration(milliseconds: 60),
     DateTime Function()? clock,
@@ -55,6 +58,21 @@ class AppShell {
   /// are neither sent nor received.
   final FileVault? receivedFiles;
 
+  /// What the user has chosen; without it everything is as it is by default.
+  final SettingsController? settings;
+
+  /// Keyboard shortcuts that work from any app.
+  final ShortcutPort shortcuts;
+
+  /// Whether the shortcut that opens the panel could not be had, as when
+  /// another app uses the same keys.
+  final ValueNotifier<bool> shortcutTaken = ValueNotifier(false);
+
+  /// The shortcut registered right now; empty for none.
+  String _openShortcut = '';
+  bool _choosingShortcut = false;
+  Timer? _expiry;
+
   /// Called after the user picks an entry from the list, once it is on the
   /// clipboard. A phone uses it to open a picked file, which is what one
   /// wants there far more often than pasting it.
@@ -71,6 +89,9 @@ class AppShell {
   /// Looks for and installs newer versions; null where the app has no way
   /// of knowing its own version, as in most tests.
   UpdateService? updates;
+
+  /// Whether the saved history is encrypted; for the settings to say.
+  bool historyEncrypted = false;
 
   /// Opens a web address in the browser.
   void Function(String url) openLink = (_) {};
@@ -140,6 +161,8 @@ class AppShell {
   Future<void> start() async {
     trace?.call('preparing the panel window');
     panelReady = panel.start();
+    settings?.addListener(_applySettings);
+    _applySettings();
     trace?.call('installing the tray icon');
     panel.addListener(_onPanelChanged);
     page.addListener(_onPageChanged);
@@ -292,7 +315,48 @@ class AppShell {
     _openingSyncSettings = false;
   }
 
+  void _applySettings() {
+    final settings = this.settings?.value;
+    if (settings == null) return;
+    panel.edge = settings.edge;
+    // A history that is only partly there must not be cut down.
+    if (!history.isLocked) {
+      history.applyLimits(
+        entries: settings.maxEntries,
+        images: settings.maxImages,
+        age: settings.maxAge,
+      );
+    }
+    _expiry?.cancel();
+    _expiry = settings.maxAge == null
+        ? null
+        : Timer.periodic(
+            const Duration(minutes: 10),
+            (_) => history.dropExpired(),
+          );
+    _applyShortcut();
+  }
+
+  void _applyShortcut() {
+    final wanted = _choosingShortcut ? '' : settings?.value.openShortcut ?? '';
+    if (wanted == _openShortcut) return;
+    if (_openShortcut.isNotEmpty) shortcuts.unregister(_openShortcut);
+    final had = wanted.isEmpty || shortcuts.register(wanted, panel.toggle);
+    _openShortcut = had ? wanted : '';
+    shortcutTaken.value = !had;
+  }
+
+  /// Lets go of the shortcut while the user is choosing a new one, as its
+  /// keys would otherwise close the panel instead of being seen by it.
+  void choosingShortcut(bool choosing) {
+    _choosingShortcut = choosing;
+    _applyShortcut();
+  }
+
   Future<void> quit() async {
+    settings?.removeListener(_applySettings);
+    _expiry?.cancel();
+    if (_openShortcut.isNotEmpty) shortcuts.unregister(_openShortcut);
     history.removeListener(_syncTray);
     panel.removeListener(_onPanelChanged);
     page.removeListener(_onPageChanged);
@@ -331,6 +395,8 @@ class AppShell {
   /// Deletes stored pictures, and files received from other devices, that
   /// no entry refers to any more.
   Future<void> removeUnusedImages() async {
+    // The entries that could not be read may well refer to them.
+    if (history.isLocked) return;
     await images?.removeAllExcept([
       for (final entry in history.entries)
         if (entry.imagePath != null) entry.imagePath!,

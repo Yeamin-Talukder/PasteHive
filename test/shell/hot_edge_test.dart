@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pastehive/src/platform/ports.dart';
+import 'package:pastehive/src/settings/app_settings.dart';
 import 'package:pastehive/src/shell/hot_edge.dart';
 
 import '../fakes.dart';
@@ -49,6 +50,34 @@ void main() {
       expect(
         config.keepOpenRegion(laptop),
         const Rect.fromLTRB(484, 0, 956, 589),
+      );
+    });
+  });
+
+  group('other edges', () {
+    test('open from their own middle, and rest there', () {
+      for (final (edge, inside, frame) in const [
+        (PanelEdge.bottom, Offset(720, 900), Offset(500, 352)),
+        (PanelEdge.left, Offset(0, 450), Offset(8, 192.5)),
+        (PanelEdge.right, Offset(1440, 450), Offset(992, 192.5)),
+      ]) {
+        final turned = const HotEdgeConfig().withEdge(edge);
+        final zone = turned.hotZone(laptop)!;
+        expect(zone.inflate(0.1).contains(inside), isTrue, reason: '$edge');
+        expect(turned.panelFrame(laptop).topLeft, frame, reason: '$edge');
+        // The way from the edge to the panel keeps it open.
+        expect(
+          turned.keepOpenRegion(laptop).inflate(0.1).contains(inside),
+          isTrue,
+          reason: '$edge',
+        );
+      }
+    });
+
+    test('off opens from nowhere', () {
+      expect(
+        const HotEdgeConfig().withEdge(PanelEdge.off).hotZone(laptop),
+        isNull,
       );
     });
   });

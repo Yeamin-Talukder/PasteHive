@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pastehive/src/app_shell.dart';
 import 'package:pastehive/src/history/clipboard_history.dart';
 import 'package:pastehive/src/history/history_store.dart';
+import 'package:pastehive/src/settings/app_settings.dart';
 import 'package:pastehive/src/shell/panel_controller.dart';
 import 'package:pastehive/src/sync/sync_ports.dart';
 import 'package:pastehive/src/sync/sync_service.dart';
@@ -17,6 +18,8 @@ void main() {
   late FakeWindow window;
   late PanelController panel;
   late int quitCount;
+  late SettingsController settings;
+  late FakeShortcuts shortcuts;
   final network = MemoryNetwork();
 
   AppShell buildShell() {
@@ -34,6 +37,8 @@ void main() {
       clipboard: clipboard,
       tray: tray,
       onQuit: () async => quitCount++,
+      settings: settings,
+      shortcuts: shortcuts,
     );
   }
 
@@ -51,6 +56,8 @@ void main() {
       pollInterval: const Duration(days: 1),
     );
     quitCount = 0;
+    settings = SettingsController();
+    shortcuts = FakeShortcuts();
     addTearDown(panel.dispose);
   });
 
@@ -180,5 +187,52 @@ void main() {
     await shell.start();
     expect(shell.trayReady, isFalse);
     expect(shell.panelReady, isTrue);
+  });
+
+  group('settings', () {
+    test('the shortcut opens and closes the panel', () async {
+      final shell = buildShell();
+      await shell.start();
+      expect(shortcuts.press('Ctrl+Alt+V'), isTrue);
+      expect(panel.isOpen, isTrue);
+      shortcuts.press('Ctrl+Alt+V');
+      expect(panel.isOpen, isFalse);
+      await shell.quit();
+      expect(shortcuts.registered, isEmpty);
+    });
+
+    test('a changed shortcut replaces the old one', () async {
+      final shell = buildShell();
+      await shell.start();
+      await settings.update(const AppSettings(openShortcut: 'Cmd+Shift+C'));
+      expect(shortcuts.registered.keys, ['Cmd+Shift+C']);
+      await settings.update(const AppSettings(openShortcut: ''));
+      expect(shortcuts.registered, isEmpty);
+      expect(shell.shortcutTaken.value, isFalse);
+      await shell.quit();
+    });
+
+    test('says when the keys are taken, and lets go while choosing', () async {
+      shortcuts.taken.add('Ctrl+Alt+V');
+      final shell = buildShell();
+      await shell.start();
+      expect(shell.shortcutTaken.value, isTrue);
+      await settings.update(const AppSettings(openShortcut: 'F8'));
+      expect(shell.shortcutTaken.value, isFalse);
+      shell.choosingShortcut(true);
+      expect(shortcuts.registered, isEmpty);
+      shell.choosingShortcut(false);
+      expect(shortcuts.registered.keys, ['F8']);
+      await shell.quit();
+    });
+
+    test('smaller limits cut the history down', () async {
+      final shell = buildShell();
+      await shell.start();
+      ['a', 'b', 'c'].forEach(history.record);
+      await settings.update(const AppSettings(maxEntries: 2));
+      expect(texts(), ['c', 'b']);
+      await shell.quit();
+    });
   });
 }

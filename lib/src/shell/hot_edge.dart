@@ -1,10 +1,12 @@
 import 'dart:ui';
 
 import '../platform/ports.dart';
+import '../settings/app_settings.dart';
 
 /// Sizes and timings of the "push the pointer to the top middle" gesture.
 class HotEdgeConfig {
   const HotEdgeConfig({
+    this.edge = PanelEdge.top,
     this.panelSize = const Size(440, 540),
     this.zoneWidth = 320,
     this.zoneDepth = 2,
@@ -13,6 +15,9 @@ class HotEdgeConfig {
     this.dwell = const Duration(milliseconds: 140),
     this.leaveGrace = const Duration(milliseconds: 320),
   });
+
+  /// The edge whose middle opens the panel.
+  final PanelEdge edge;
 
   final Size panelSize;
 
@@ -36,18 +41,44 @@ class HotEdgeConfig {
   /// How long the pointer must stay away before the panel closes.
   final Duration leaveGrace;
 
-  /// The strip that opens the panel on [display].
-  Rect hotZone(DisplayGeometry display) {
-    final width = zoneWidth.clamp(0.0, display.bounds.width);
-    return Rect.fromLTWH(
-      display.bounds.center.dx - width / 2,
-      display.bounds.top,
-      width,
-      zoneDepth,
-    );
+  HotEdgeConfig withEdge(PanelEdge edge) => HotEdgeConfig(
+    edge: edge,
+    panelSize: panelSize,
+    zoneWidth: zoneWidth,
+    zoneDepth: zoneDepth,
+    panelTopGap: panelTopGap,
+    keepOpenMargin: keepOpenMargin,
+    dwell: dwell,
+    leaveGrace: leaveGrace,
+  );
+
+  /// The strip that opens the panel on [display], or null when no edge does.
+  Rect? hotZone(DisplayGeometry display) {
+    final bounds = display.bounds;
+    final width = zoneWidth.clamp(0.0, bounds.width);
+    final height = zoneWidth.clamp(0.0, bounds.height);
+    final left = bounds.center.dx - width / 2;
+    final top = bounds.center.dy - height / 2;
+    return switch (edge) {
+      PanelEdge.top => Rect.fromLTWH(left, bounds.top, width, zoneDepth),
+      PanelEdge.bottom => Rect.fromLTWH(
+        left,
+        bounds.bottom - zoneDepth,
+        width,
+        zoneDepth,
+      ),
+      PanelEdge.left => Rect.fromLTWH(bounds.left, top, zoneDepth, height),
+      PanelEdge.right => Rect.fromLTWH(
+        bounds.right - zoneDepth,
+        top,
+        zoneDepth,
+        height,
+      ),
+      PanelEdge.off => null,
+    };
   }
 
-  /// Where the panel rests on [display]: centred, just under the top of the
+  /// Where the panel rests on [display]: at the middle of its edge of the
   /// work area, and shortened if the screen is small.
   Rect panelFrame(DisplayGeometry display) {
     final work = display.workArea;
@@ -56,24 +87,30 @@ class HotEdgeConfig {
       0.0,
       (work.height - panelTopGap * 2).clamp(0.0, double.infinity),
     );
-    return Rect.fromLTWH(
-      display.bounds.center.dx - width / 2,
-      work.top + panelTopGap,
-      width,
-      height,
-    );
+    final centered = display.bounds.center.dx - width / 2;
+    final (double left, double top) = switch (edge) {
+      PanelEdge.top || PanelEdge.off => (centered, work.top + panelTopGap),
+      PanelEdge.bottom => (centered, work.bottom - panelTopGap - height),
+      PanelEdge.left => (work.left + panelTopGap, work.center.dy - height / 2),
+      PanelEdge.right => (
+        work.right - panelTopGap - width,
+        work.center.dy - height / 2,
+      ),
+    };
+    return Rect.fromLTWH(left, top, width, height);
   }
 
   /// The area the pointer can be in without the panel closing: the panel with
-  /// a margin, stretched up to the top of the screen so the trip from the
-  /// strip down to the panel (across a menu bar, say) does not close it.
+  /// a margin, stretched out to its edge of the screen so the trip from the
+  /// strip to the panel (across a menu bar, say) does not close it.
   Rect keepOpenRegion(DisplayGeometry display) {
     final frame = panelFrame(display).inflate(keepOpenMargin);
+    final bounds = display.bounds;
     return Rect.fromLTRB(
-      frame.left,
-      display.bounds.top,
-      frame.right,
-      frame.bottom,
+      edge == PanelEdge.left ? bounds.left : frame.left,
+      edge == PanelEdge.top || edge == PanelEdge.off ? bounds.top : frame.top,
+      edge == PanelEdge.right ? bounds.right : frame.right,
+      edge == PanelEdge.bottom ? bounds.bottom : frame.bottom,
     );
   }
 }
@@ -88,7 +125,8 @@ enum HotEdgeAction { none, reveal, dismiss }
 class HotEdgeTracker {
   HotEdgeTracker({this.config = const HotEdgeConfig()});
 
-  final HotEdgeConfig config;
+  /// Change it only while the panel is closed, or it jumps.
+  HotEdgeConfig config;
 
   DisplayGeometry? _display;
   Duration? _armedAt;
@@ -149,8 +187,8 @@ class HotEdgeTracker {
     Duration now,
   ) {
     final display = _displayUnder(cursor, displays);
-    final inZone =
-        display != null && _contains(config.hotZone(display), cursor);
+    final zone = display == null ? null : config.hotZone(display);
+    final inZone = zone != null && _contains(zone, cursor);
 
     if (!inZone) {
       _armedAt = null;

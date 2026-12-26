@@ -454,9 +454,47 @@ void main() {
       expect(old.imagePath, isNull);
     });
   });
+
+  group('age limit', () {
+    test('drops what is too old, but not what is pinned', () {
+      var now = DateTime.utc(2026, 11, 1);
+      final history = historyWith([], clock: () => now);
+      history
+        ..record('old')
+        ..record('old but pinned');
+      history.togglePin(
+        history.entries.firstWhere((e) => e.text == 'old but pinned').id,
+      );
+      now = DateTime.utc(2026, 11, 20);
+      history.record('new');
+      expect(
+        history.countBeyond(
+          entries: 200,
+          images: 40,
+          age: const Duration(days: 7),
+        ),
+        1,
+      );
+      history.applyLimits(
+        entries: 200,
+        images: 40,
+        age: const Duration(days: 7),
+      );
+      expect(
+        [for (final entry in history.entries) entry.text],
+        ['old but pinned', 'new'],
+      );
+      now = DateTime.utc(2026, 11, 28);
+      history.dropExpired();
+      expect(history.entries, hasLength(1));
+    });
+  });
 }
 
 class _FailingStore implements HistoryStore {
+  @override
+  bool get isLocked => false;
+
   @override
   Future<List<ClipboardEntry>> load() async => const [];
 

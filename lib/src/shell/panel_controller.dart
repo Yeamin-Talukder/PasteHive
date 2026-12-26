@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart' show EdgeInsets;
 
 import '../platform/ports.dart';
+import '../settings/app_settings.dart';
 import 'hot_edge.dart';
 
 /// Opens and closes the clipboard panel.
@@ -85,6 +86,22 @@ class PanelController extends ChangeNotifier {
       // it is inside: it may be anywhere right now.
       _tracker.open(display);
     }
+  }
+
+  /// The screen edge that opens the panel. A change made while the panel is
+  /// open takes effect once it has closed.
+  set edge(PanelEdge value) {
+    _nextEdge = value;
+    if (!_isOpen) _applyEdge();
+  }
+
+  PanelEdge? _nextEdge;
+
+  void _applyEdge() {
+    final next = _nextEdge;
+    _nextEdge = null;
+    if (next == null || next == _tracker.config.edge) return;
+    _tracker.config = _tracker.config.withEdge(next);
   }
 
   /// Prepares the window and starts watching the pointer. Returns false when
@@ -177,6 +194,7 @@ class PanelController extends ChangeNotifier {
     if (_isOpen || !_windowOnScreen) return;
     _windowOnScreen = false;
     _window.hide();
+    _applyEdge();
   }
 
   @override

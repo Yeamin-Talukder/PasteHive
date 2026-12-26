@@ -16,8 +16,8 @@ const _formerNames = ['synchronize_clipboard', 'synchronizeClipboard'];
 /// was brought over.
 Future<bool> adoptDataFromFormerName(Directory support) async {
   try {
-    if (await File(path.join(support.path, 'history.json')).exists()) {
-      return false;
+    for (final name in const ['history.json', 'history.enc']) {
+      if (await File(path.join(support.path, name)).exists()) return false;
     }
     for (final former in _formerNames) {
       final old = Directory(support.path.replaceAll('pastehive', former));
