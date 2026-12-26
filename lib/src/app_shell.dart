@@ -10,13 +10,14 @@ import 'history/file_vault.dart';
 import 'history/image_vault.dart';
 import 'platform/ports.dart';
 import 'settings/app_settings.dart';
+import 'shelf/shelf.dart';
 import 'shell/panel_controller.dart';
 import 'snippets/snippets.dart';
 import 'sync/sync_service.dart';
 import 'update/update_service.dart';
 
 /// Which of the panel's views is showing.
-enum PanelPage { history, sync, about, settings, snippets }
+enum PanelPage { history, sync, about, settings, snippets, shelf }
 
 /// The part of the app that keeps working while no window is on screen: it
 /// records what is copied, carries it to and from the other devices, owns the
@@ -34,6 +35,7 @@ class AppShell {
     this.settings,
     this.shortcuts = const NoShortcuts(),
     this.pictureText,
+    this.drags,
     this.captureAtLaunch = true,
     this.readRetryDelay = const Duration(milliseconds: 60),
     this.pasteGap = const Duration(milliseconds: 200),
@@ -71,6 +73,14 @@ class AppShell {
   /// null where the system cannot.
   final PictureTextPort? pictureText;
 
+  /// Dragging to and from other apps; null where the panel cannot.
+  final DragPort? drags;
+
+  /// Whether something is being held over the panel, to be put on the shelf.
+  final ValueNotifier<bool> dropping = ValueNotifier(false);
+  bool _draggingOut = false;
+  void Function()? _stopWatchingDrops;
+
   /// Pictures that could not be looked at; not tried again until next time.
   final Set<String> _unreadable = {};
   Future<void> _lastPictureRead = Future.value();
@@ -106,6 +116,10 @@ class AppShell {
 
   /// Texts saved for using again; null where the app has none.
   SnippetLibrary? snippets;
+
+  /// Things put down to be dragged somewhere else; null where the app has no
+  /// shelf. Needs [drags].
+  Shelf? shelf;
 
   /// Whether the saved history is encrypted; for the settings to say.
   bool historyEncrypted = false;
@@ -195,6 +209,13 @@ class AppShell {
     panelReady = panel.start();
     settings?.addListener(_applySettings);
     _applySettings();
+    if (shelf != null) {
+      _stopWatchingDrops = drags?.watchDrops(
+        onEntered: _onDragEntered,
+        onLeft: () => dropping.value = false,
+        onDropped: _onDropped,
+      );
+    }
     trace?.call('installing the tray icon');
     panel.addListener(_onPanelChanged);
     page.addListener(_onPageChanged);
@@ -293,6 +314,49 @@ class AppShell {
     if (panel.canPaste) _lastPaste = panel.pasteIntoPreviousWindow();
   }
 
+  void _onDragEntered() {
+    // Something from the shelf, passing over the panel on its way out.
+    if (_draggingOut) return;
+    page.value = PanelPage.shelf;
+    dropping.value = true;
+  }
+
+  void _onDropped(List<String> files, String? text) {
+    dropping.value = false;
+    if (_draggingOut) return;
+    unawaited(shelf?.add(files: files, text: text));
+  }
+
+  /// Starts dragging [items] out of the panel: the files among them, or the
+  /// texts when there are none.
+  bool dragOut(List<ShelfItem> items) {
+    final files = [for (final item in items) ?item.file];
+    final texts = [for (final item in items) ?item.text];
+    if (files.isEmpty && texts.isEmpty) return false;
+    final started =
+        drags?.dragOut(
+          files: files,
+          text: files.isEmpty ? texts.join('\n') : null,
+          onEnded: () => panel.draggingOut = _draggingOut = false,
+        ) ??
+        false;
+    if (started) panel.draggingOut = _draggingOut = true;
+    return started;
+  }
+
+  /// Pastes something from the shelf, as [copy] does with an entry.
+  void copyFromShelf(ShelfItem item) {
+    final file = item.file;
+    if (file == null) return copyText(item.text!);
+    _finishCopy(() => _putFiles([file]));
+  }
+
+  void _putFiles(List<String> files) {
+    _clipboard.writeFiles(files);
+    history.recordFiles(files);
+    _queueFilesShare(files);
+  }
+
   /// Whether [entries] can be pasted as one thing. Pictures cannot be joined
   /// to anything.
   static bool canJoin(List<ClipboardEntry> entries) =>
@@ -304,11 +368,7 @@ class AppShell {
     if (entries.isEmpty || !canJoin(entries)) return;
     if (entries.every((entry) => entry.kind == EntryKind.files)) {
       final files = {for (final entry in entries) ...entry.files}.toList();
-      _finishCopy(() {
-        _clipboard.writeFiles(files);
-        history.recordFiles(files);
-        _queueFilesShare(files);
-      });
+      _finishCopy(() => _putFiles(files));
     } else {
       copyText([for (final entry in entries) entry.text].join('\n'));
     }
@@ -509,6 +569,8 @@ class AppShell {
     stopWaiting();
     if (_openShortcut.isNotEmpty) shortcuts.unregister(_openShortcut);
     history.removeListener(_syncTray);
+    _stopWatchingDrops?.call();
+    _stopWatchingDrops = null;
     panel.removeListener(_onPanelChanged);
     page.removeListener(_onPageChanged);
     _stopWatchingClipboard?.call();
@@ -526,6 +588,8 @@ class AppShell {
     panel.stop();
     await history.flush();
     await snippets?.flush();
+    await shelf?.flush();
+    await shelf?.removeUnusedCopies();
     await removeUnusedImages();
     _tray.dispose();
     await _onQuit();
@@ -542,7 +606,15 @@ class AppShell {
 
   // Typing a key with the panel closing whenever the pointer drifts off
   // would be maddening, so the settings and About views pin the panel open.
-  void _onPageChanged() => panel.holdOpen = page.value != PanelPage.history;
+  // The shelf does not: it has to get out of the way of what is dragged from
+  // it. While another view is up nothing can be dropped, as going to the
+  // shelf would throw away what is being typed there.
+  void _onPageChanged() {
+    final passing =
+        page.value == PanelPage.history || page.value == PanelPage.shelf;
+    panel.holdOpen = !passing;
+    drags?.accepting = passing;
+  }
 
   /// Deletes stored pictures, and files received from other devices, that
   /// no entry refers to any more.

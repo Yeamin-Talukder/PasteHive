@@ -227,4 +227,53 @@ void main() {
     expect(panelOriginAt(frame, 1), const Offset(500, 33));
     expect(panelOriginAt(frame, 1.1).dy, greaterThan(33));
   });
+
+  group('dragging something out', () {
+    setUp(() {
+      controller
+        ..start()
+        ..open();
+      pollAfter(0, insidePanel);
+      controller.draggingOut = true;
+    });
+
+    test('closes the panel, but keeps its window until the drag is over', () {
+      pollAfter(100, midScreen);
+      pollAfter(400);
+      expect(controller.isOpen, isFalse);
+      controller.didFinishDismiss();
+      expect(window.visible, isTrue);
+      expect(window.letsPointerThrough, isTrue);
+
+      controller.draggingOut = false;
+      expect(window.visible, isFalse);
+      expect(window.hideCount, 1);
+    });
+
+    test('leaves the panel open when it ends inside it', () {
+      controller.draggingOut = false;
+      pollAfter(400);
+      expect(controller.isOpen, isTrue);
+      expect(window.hideCount, 0);
+    });
+
+    test('ending before the closing animation has, lets that finish', () {
+      controller
+        ..dismiss()
+        ..draggingOut = false;
+      expect(window.hideCount, 0);
+      controller.didFinishDismiss();
+      expect(window.hideCount, 1);
+    });
+
+    test('a panel opened again during the drag stays', () {
+      controller
+        ..dismiss()
+        ..didFinishDismiss()
+        ..open()
+        ..draggingOut = false;
+      expect(controller.isOpen, isTrue);
+      expect(window.hideCount, 0);
+    });
+  });
 }

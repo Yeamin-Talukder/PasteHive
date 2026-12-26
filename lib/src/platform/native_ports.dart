@@ -287,11 +287,20 @@ class NativePanelWindow implements PanelWindowPort {
               );
       }
       capturedBackdrop = _backdrop != null;
-      window.show();
-      tookForeground = takeForeground(hwnd);
+      letsPointerThrough = false;
+      if (win32.mouseButtonHeld()) {
+        // Something is being dragged here from another app, which has to
+        // stay in front for the drag to go on.
+        window.showInactive();
+        tookForeground = false;
+      } else {
+        window.show();
+        tookForeground = takeForeground(hwnd);
+      }
       return _backdrop;
     }
 
+    letsPointerThrough = false;
     final origin = panelOriginAt(frame, 0);
     window
       ..bounds = na.Rectangle(
@@ -318,7 +327,19 @@ class NativePanelWindow implements PanelWindowPort {
   }
 
   @override
-  void hide() => _window?.hide();
+  void hide() {
+    _window?.hide();
+    letsPointerThrough = false;
+  }
+
+  bool _letsPointerThrough = false;
+
+  @override
+  set letsPointerThrough(bool value) {
+    if (_letsPointerThrough == value) return;
+    _letsPointerThrough = value;
+    _window?.setIgnoreMouseEvents(value, false);
+  }
 
   @override
   bool get canPaste => Platform.isWindows || Platform.isMacOS;

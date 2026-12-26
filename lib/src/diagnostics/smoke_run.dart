@@ -7,13 +7,16 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:nativeapi/nativeapi.dart' as na;
+import 'package:path/path.dart' as path;
 
 import '../app_shell.dart';
 import '../history/clipboard_entry.dart';
 import '../history/clipboard_history.dart';
 import '../history/image_vault.dart';
 import '../history/history_store.dart';
+import '../platform/native_drags.dart';
 import '../platform/native_ports.dart';
+import '../shelf/shelf.dart';
 
 /// A self-check for developers, off unless asked for.
 ///
@@ -32,6 +35,7 @@ class SmokeRun {
     required this.outputPath,
     required this.shell,
     required this.window,
+    required this.drags,
     required this.captureKey,
   });
 
@@ -70,6 +74,20 @@ class SmokeRun {
       ..record('Copied on the other computer', source: 'MacBook')
       ..togglePin(history.entries[4].id);
     return history;
+  }
+
+  /// The shelf a check run shows, with made-up things on it.
+  static Future<Shelf> demoShelf(ImageVault vault) async {
+    final shelf = Shelf();
+    await shelf.add(text: 'Ask about the delivery on Friday');
+    await shelf.add(
+      files: [
+        await vault.store(await _demoPicture()),
+        Platform.resolvedExecutable,
+        path.join(vault.directory.path, 'Moved away.pdf'),
+      ],
+    );
+    return shelf;
   }
 
   static const _demoWidth = 480;
@@ -112,6 +130,7 @@ class SmokeRun {
   final String outputPath;
   final AppShell shell;
   final NativePanelWindow window;
+  final NativeDrags drags;
 
   /// The key of a [RepaintBoundary] around the whole app, to take its
   /// picture.
@@ -169,12 +188,17 @@ class SmokeRun {
       };
       report['picture'] = await _savePicture();
       opened.stop();
-      for (final page in const [PanelPage.settings, PanelPage.snippets]) {
+      for (final page in const [
+        PanelPage.settings,
+        PanelPage.snippets,
+        PanelPage.shelf,
+      ]) {
         shell.page.value = page;
         await Future<void>.delayed(const Duration(milliseconds: 600));
         report['${page.name}Picture'] = await _savePicture('-${page.name}');
       }
       shell.page.value = PanelPage.history;
+      report['takesDrops'] = drags.isActive;
       report['shortcut'] = _tryShortcut();
 
       // Copy through the system clipboard and see it come back as an entry.

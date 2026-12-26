@@ -143,6 +143,10 @@ abstract interface class PanelWindowPort {
 
   void hide();
 
+  /// While true, clicks and drags go to whatever is under the window. For
+  /// when it cannot leave the screen yet but must be out of the way.
+  set letsPointerThrough(bool value);
+
   /// Whether [pasteIntoPreviousWindow] can work here.
   bool get canPaste;
 
@@ -159,6 +163,34 @@ abstract interface class PanelWindowPort {
   /// Calls [onBlur] when the window stops being the one receiving keys.
   /// Returns a function that stops listening.
   void Function() watchBlur(void Function() onBlur);
+}
+
+/// Dragging things between the panel and other apps.
+abstract interface class DragPort {
+  bool get isSupported;
+
+  /// Whether the panel takes what is dragged onto it; it does until told
+  /// otherwise.
+  set accepting(bool value);
+
+  /// Reports what is dragged over the panel: [onEntered] when it comes over
+  /// it, then either [onLeft] or, when it is let go, [onDropped] with the
+  /// files or the text. Call once the window is prepared. Returns a function
+  /// that stops watching.
+  void Function() watchDrops({
+    required void Function() onEntered,
+    required void Function() onLeft,
+    required void Function(List<String> files, String? text) onDropped,
+  });
+
+  /// Starts dragging [files] or [text] out of the panel, while the mouse
+  /// button is down. [onEnded] is called when they have been let go, dropped
+  /// or not. Returns false when the drag could not start.
+  bool dragOut({
+    List<String> files = const [],
+    String? text,
+    required void Function() onEnded,
+  });
 }
 
 /// Finds the words in a picture.

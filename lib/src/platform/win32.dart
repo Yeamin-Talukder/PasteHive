@@ -296,3 +296,7 @@ bool modifiersHeld() {
   const keys = [0x10, 0x11, 0x12, 0x5B, 0x5C];
   return keys.any((key) => _getAsyncKeyState(key) & 0x8000 != 0);
 }
+
+/// Whether the left or right mouse button is down.
+bool mouseButtonHeld() =>
+    const [0x01, 0x02].any((key) => _getAsyncKeyState(key) & 0x8000 != 0);

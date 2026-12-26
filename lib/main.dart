@@ -14,10 +14,12 @@ import 'src/legacy_data.dart';
 import 'src/mobile/mobile_main.dart';
 import 'src/history/file_vault.dart';
 import 'src/history/image_vault.dart';
+import 'src/platform/native_drags.dart';
 import 'src/platform/native_ports.dart';
 import 'src/platform/picture_text.dart';
 import 'src/platform/ports.dart';
 import 'src/settings/app_settings.dart';
+import 'src/shelf/shelf.dart';
 import 'src/shell/panel_controller.dart';
 import 'src/snippets/snippets.dart';
 import 'src/storage/key_keeper.dart';
@@ -66,12 +68,14 @@ Future<void> main() async {
   );
   final ClipboardHistory history;
   final SnippetLibrary snippets;
+  final Shelf shelf;
   var encrypted = false;
   if (checking) {
     history = await SmokeRun.demoHistory(images);
     snippets = SnippetLibrary()
       ..add(name: 'Home Address', folder: 'Personal', text: '1 Example Street')
       ..add(name: 'Thank You', text: 'Thank you for your message.');
+    shelf = await SmokeRun.demoShelf(images);
     trace('demo history ready');
   } else {
     // The app used to keep its data under another name.
@@ -80,13 +84,14 @@ Future<void> main() async {
     File inSupport(String name) => File(path.join(supportDirectory.path, name));
     final sealedHistory = inSupport('history.enc');
     final sealedSnippets = inSupport('snippets.enc');
+    final sealedShelf = inSupport('shelf.enc');
     // What is copied and saved is encrypted, with the key kept where the
     // system keeps such things.
     final vault = await openVault(
       Platform.isWindows
           ? WindowsProtectedKey(inSupport('history.key'))
           : const MacKeychain(),
-      [sealedHistory, sealedSnippets],
+      [sealedHistory, sealedSnippets, sealedShelf],
     );
     encrypted = vault.key != null;
     final store = openHistoryStore(
@@ -103,6 +108,16 @@ Future<void> main() async {
       isLocked: vault.isLocked,
     );
     await snippets.load();
+    shelf = Shelf(
+      file: await openTextFile(
+        vault,
+        plain: inSupport('shelf.json'),
+        sealed: sealedShelf,
+      ),
+      copies: FileVault(Directory(path.join(supportDirectory.path, 'shelf'))),
+      isLocked: vault.isLocked,
+    );
+    await shelf.load();
     history = ClipboardHistory(
       store: store,
       maxUnpinnedEntries: settings.value.maxEntries,
@@ -114,6 +129,7 @@ Future<void> main() async {
   }
 
   final window = NativePanelWindow();
+  final drags = NativeDrags(window);
   final shell = AppShell(
     history: history,
     panel: PanelController(pointer: const NativePointer(), window: window),
@@ -131,6 +147,7 @@ Future<void> main() async {
     clipboard: const NativeClipboard(),
     tray: NativeTray(),
     settings: settings,
+    drags: drags,
     pictureText: checking ? null : systemPictureText(),
     // A self-check does not take keys from the app that is running.
     shortcuts: checking ? const NoShortcuts() : NativeShortcuts(),
@@ -145,7 +162,8 @@ Future<void> main() async {
   shell
     ..trace = trace
     ..historyEncrypted = encrypted
-    ..snippets = snippets;
+    ..snippets = snippets
+    ..shelf = drags.isSupported ? shelf : null;
   shell.openLink = openLinkOnDesktop;
   shell.updates = UpdateService(
     currentVersion: await runningVersion(),
@@ -161,6 +179,7 @@ Future<void> main() async {
   );
   // Pictures whose entries are gone (deleted, or pushed out by newer ones).
   unawaited(shell.removeUnusedImages());
+  unawaited(shelf.removeUnusedCopies());
 
   final captureKey = checking ? GlobalKey() : null;
   runApp(ClipboardApp(shell: shell, captureKey: captureKey));
@@ -175,6 +194,7 @@ Future<void> main() async {
         outputPath: smokePath,
         shell: shell,
         window: window,
+        drags: drags,
         captureKey: captureKey!,
       ).run(),
     );

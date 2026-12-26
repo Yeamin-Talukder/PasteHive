@@ -41,6 +41,8 @@ void main() {
           onCopyText: (text) => log.add('text $text'),
           onSaveSnippet: (text) => log.add('snippet $text'),
           onOpenSnippets: () => log.add('snippets'),
+          onOpenShelf: () => log.add('shelf'),
+          shelfCount: 2,
           onCopyTogether: (entries) => log.add('together ${texts(entries)}'),
           onCopyOneByOne: (entries) {
             log.add('one by one ${texts(entries)}');
@@ -266,5 +268,14 @@ void main() {
     await tester.tap(find.text('Copy Text in Picture'));
     expect(log, ['text Invoice 48213']);
     await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('the shelf opens from its button and from the keyboard', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.tap(find.byTooltip('Shelf (2)'));
+    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyD);
+    expect(log, ['shelf', 'shelf']);
   });
 }

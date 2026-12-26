@@ -49,6 +49,8 @@ class PanelController extends ChangeNotifier {
   bool _isOpen = false;
   bool _windowOnScreen = false;
   bool _holdOpen = false;
+  bool _draggingOut = false;
+  bool _closedDuringDrag = false;
   BackdropCapture? _backdrop;
   int _openCount = 0;
   Duration _openedAt = Duration.zero;
@@ -195,9 +197,27 @@ class PanelController extends ChangeNotifier {
   /// Called by the UI when the closing animation has finished.
   void didFinishDismiss() {
     if (_isOpen || !_windowOnScreen) return;
+    if (_draggingOut) {
+      // The system hands the end of the drag to the window it came from,
+      // which has to be there for it. Until then it is invisible and lets
+      // everything through to what is below.
+      _closedDuringDrag = true;
+      _window.letsPointerThrough = true;
+      return;
+    }
     _windowOnScreen = false;
     _window.hide();
     _applyEdge();
+  }
+
+  /// Whether something is being dragged out of the panel. The panel closes
+  /// as usual when the pointer leaves it, to get out of the way, but its
+  /// window stays until the drag is over.
+  set draggingOut(bool value) {
+    if (_draggingOut == value) return;
+    _draggingOut = value;
+    if (!value && _closedDuringDrag) didFinishDismiss();
+    _closedDuringDrag = false;
   }
 
   @override

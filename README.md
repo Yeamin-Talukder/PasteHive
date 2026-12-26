@@ -100,6 +100,15 @@ other on your Wi-Fi or wired network and talk directly, encrypted.
   shortcut that works in any app.
 - Save texts you use often as **snippets**, with names and folders.
 
+**Shelf (Windows and macOS)**
+
+- Drag files, folders or text to the edge that opens the panel, and drop them
+  on the panel. Go wherever you need them, open the panel again, and drag them
+  out: one at a time or all together. A click pastes one instead.
+- Files stay where they are; the shelf remembers the place, and dragging one
+  out makes a copy. Taking one off the shelf never deletes it.
+- The shelf is still there after a restart. It is not synced.
+
 **Text tools, in the preview**
 
 - Change the case, trim spaces, join lines, tidy JSON, or take the trackers
@@ -251,6 +260,7 @@ Things to know:
 | Ctrl+Enter, Ctrl+click (Cmd) | Mark an entry, to paste several |
 | Ctrl+Alt+N (Control-Option-N) | Paste the next of the marked entries, from any app |
 | Ctrl+S (Cmd+S) | Save the selected text as a snippet |
+| Ctrl+D (Cmd+D) | Open the shelf |
 | Ctrl+O (Cmd+O) | Open the snippets; there, Ctrl+N makes one and Ctrl+E edits one |
 | Space | Preview the selected entry (while the search field is empty) |
 | Tab / Shift+Tab | Next / previous filter |
@@ -280,15 +290,15 @@ nothing is pasted there; the entry is still on the clipboard.
   name over UDP (port 45817, multicast group 239.255.77.67 and broadcast) so
   that others on the same network can find them. What you copy is sent only
   to devices you have accepted.
-- **Saved text is encrypted on computers.** The history and the snippets are
-  kept in the app's support folder, encrypted with ChaCha20-Poly1305. The key
+- **Saved text is encrypted on computers.** The history, the snippets and the
+  list of what is on the shelf are kept in the app's support folder, encrypted with ChaCha20-Poly1305. The key
   is kept by the system: in the login keychain on a Mac, and encrypted for
   your account by Windows. That protects a copy of the files, as in a backup.
   It does not protect against a program running under your own account, which
   can ask for the key as PasteHive does. If the system will not keep a key,
   the history stays unencrypted, and Settings says so.
-- **Not encrypted:** copied pictures and received files, which are ordinary
-  files in the same folder, and the group's key in `sync.json`. On Android the
+- **Not encrypted:** copied pictures, received files, and the copies the shelf
+  makes of temporary files, which are ordinary files in the same folder, and the group's key in `sync.json`. On Android the
   history is a plain file in the app's private storage.
 - **Not independently reviewed.** The protocol is assembled from standard parts
   but was written for this app and has not had a security audit. Do not rely on
@@ -404,6 +414,7 @@ The two desktop systems need different approaches.
 | `lib/src/platform/` | `ports.dart` (interfaces) and `native_ports.dart` (the real desktop, via `nativeapi`) |
 | `lib/src/settings/` | What the user can choose, and how shortcuts are written |
 | `lib/src/storage/` | Encrypted files, and where their key is kept |
+| `lib/src/shelf/` | What has been dragged onto the panel |
 | `lib/src/snippets/`, `lib/src/text/` | Saved texts, and the changes a preview offers |
 | `lib/src/sync/` | Group key, encrypted channel, the sync service, and `network.dart` (real UDP and TCP) |
 | `lib/src/ui/` | The panel, its animation, and the sync settings view |

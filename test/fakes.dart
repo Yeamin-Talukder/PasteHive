@@ -51,6 +51,9 @@ class FakeWindow implements PanelWindowPort {
   Rect? frame;
   final List<double> progress = [];
   int hideCount = 0;
+
+  @override
+  bool letsPointerThrough = false;
   int showCount = 0;
 
   /// What [show] hands back, as a real window that draws its own glass does.
@@ -229,6 +232,65 @@ class FakeClipboard implements ClipboardPort {
 
   @override
   Future<TextFormatting?> readFormatting() async => formatting;
+}
+
+class FakeDrags implements DragPort {
+  void Function()? _onEntered;
+  void Function()? _onLeft;
+  void Function(List<String>, String?)? _onDropped;
+  void Function()? _onEnded;
+
+  /// What was dragged out, one for each drag.
+  final List<({List<String> files, String? text})> dragged = [];
+
+  /// Whether the system lets a drag start.
+  bool canStart = true;
+
+  bool get isWatched => _onDropped != null;
+
+  /// Pretends something is dragged over the panel. Like the real one, a
+  /// panel that does not accept it hears nothing.
+  void enter() {
+    if (accepting) _onEntered?.call();
+  }
+
+  void leave() => _onLeft?.call();
+
+  void drop({List<String> files = const [], String? text}) =>
+      _onDropped?.call(files, text);
+
+  /// Pretends what was dragged out has been let go.
+  void end() => _onEnded?.call();
+
+  @override
+  bool isSupported = true;
+
+  @override
+  bool accepting = true;
+
+  @override
+  void Function() watchDrops({
+    required void Function() onEntered,
+    required void Function() onLeft,
+    required void Function(List<String> files, String? text) onDropped,
+  }) {
+    _onEntered = onEntered;
+    _onLeft = onLeft;
+    _onDropped = onDropped;
+    return () => _onEntered = _onLeft = _onDropped = null;
+  }
+
+  @override
+  bool dragOut({
+    List<String> files = const [],
+    String? text,
+    required void Function() onEnded,
+  }) {
+    if (!canStart) return false;
+    dragged.add((files: files, text: text));
+    _onEnded = onEnded;
+    return true;
+  }
 }
 
 class FakePictureText implements PictureTextPort {

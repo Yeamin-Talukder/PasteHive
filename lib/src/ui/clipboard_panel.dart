@@ -36,6 +36,8 @@ class ClipboardPanel extends StatefulWidget {
     this.onCopyText,
     this.onSaveSnippet,
     this.onOpenSnippets,
+    this.onOpenShelf,
+    this.shelfCount = 0,
     this.onCopyTogether,
     this.onCopyOneByOne,
     this.waiting = 0,
@@ -78,6 +80,12 @@ class ClipboardPanel extends StatefulWidget {
   /// out.
   final ValueChanged<String>? onSaveSnippet;
   final VoidCallback? onOpenSnippets;
+
+  /// Opens the shelf; null leaves its button out.
+  final VoidCallback? onOpenShelf;
+
+  /// How many things are on the shelf.
+  final int shelfCount;
 
   /// Copies several entries as one. Null leaves marking entries out.
   final ValueChanged<List<ClipboardEntry>>? onCopyTogether;
@@ -265,6 +273,10 @@ class _ClipboardPanelState extends State<ClipboardPanel> {
         key == LogicalKeyboardKey.keyO &&
         widget.onOpenSnippets != null) {
       widget.onOpenSnippets!();
+    } else if (command &&
+        key == LogicalKeyboardKey.keyD &&
+        widget.onOpenShelf != null) {
+      widget.onOpenShelf!();
     } else if (command && key == LogicalKeyboardKey.keyZ && _deleted != null) {
       _undoDelete();
     } else {
@@ -553,6 +565,8 @@ class _ClipboardPanelState extends State<ClipboardPanel> {
                 onOpenAbout: widget.onOpenAbout,
                 onOpenSettings: widget.onOpenSettings,
                 onOpenSnippets: widget.onOpenSnippets,
+                onOpenShelf: widget.onOpenShelf,
+                shelfCount: widget.shelfCount,
                 updateAvailable: widget.updateAvailable,
                 selectVerb: widget.pastesOnSelect ? 'Paste' : 'Copy',
                 showKeyHints: !widget.touch,
@@ -1892,6 +1906,8 @@ class _Footer extends StatelessWidget {
     required this.onOpenAbout,
     required this.onOpenSettings,
     required this.onOpenSnippets,
+    required this.onOpenShelf,
+    required this.shelfCount,
     required this.updateAvailable,
     required this.selectVerb,
     required this.showKeyHints,
@@ -1911,6 +1927,8 @@ class _Footer extends StatelessWidget {
   final VoidCallback? onOpenAbout;
   final VoidCallback? onOpenSettings;
   final VoidCallback? onOpenSnippets;
+  final VoidCallback? onOpenShelf;
+  final int shelfCount;
   final bool updateAvailable;
 
   @override
@@ -1946,6 +1964,19 @@ class _Footer extends StatelessWidget {
               )
             else
               const SizedBox(width: 6),
+            if (onOpenShelf != null) ...[
+              const SizedBox(width: 4),
+              PanelIconButton(
+                // Filled while there is something on it.
+                icon: shelfCount > 0
+                    ? CupertinoIcons.tray_fill
+                    : CupertinoIcons.tray,
+                label: shelfCount > 0 ? 'Shelf ($shelfCount)' : 'Shelf',
+                palette: palette,
+                size: 26,
+                onPressed: onOpenShelf!,
+              ),
+            ],
             if (onOpenSnippets != null) ...[
               const SizedBox(width: 4),
               PanelIconButton(

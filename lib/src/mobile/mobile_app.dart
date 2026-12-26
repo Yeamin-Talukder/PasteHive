@@ -135,7 +135,8 @@ class _PhoneAppState extends State<PhoneApp> with WidgetsBindingObserver {
                     // A phone has no panel to open and no shortcuts.
                     PanelPage.about ||
                     PanelPage.settings ||
-                    PanelPage.snippets => const SizedBox.shrink(),
+                    PanelPage.snippets ||
+                    PanelPage.shelf => const SizedBox.shrink(),
                   },
                 ),
               ),

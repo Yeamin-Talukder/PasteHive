@@ -14,6 +14,8 @@ import '../platform/ports.dart';
 import '../shell/panel_controller.dart';
 import '../sync/sync_service.dart';
 import 'clipboard_panel.dart';
+import 'shelf_view.dart';
+import '../shelf/shelf.dart';
 import 'glass_shell.dart';
 import '../snippets/snippets.dart';
 import 'snippets_view.dart';
@@ -55,6 +57,10 @@ class PanelScene extends StatefulWidget {
     this.updates,
     this.onOpenLink,
     this.buildSettings,
+    this.shelf,
+    this.dropping,
+    this.onDragOut,
+    this.onCopyFromShelf,
     this.prepareBackdrop = _blur,
     this.clock = DateTime.now,
   });
@@ -89,6 +95,13 @@ class PanelScene extends StatefulWidget {
   /// Texts saved for using again; null leaves the Snippets view out. Needs
   /// [onCopyText].
   final SnippetLibrary? snippets;
+
+  /// Things put down to be dragged elsewhere; null leaves the Shelf out. The
+  /// next three belong to it; see [ShelfView].
+  final Shelf? shelf;
+  final ValueListenable<bool>? dropping;
+  final bool Function(List<ShelfItem>)? onDragOut;
+  final ValueChanged<ShelfItem>? onCopyFromShelf;
 
   /// The Settings view; null leaves it, and the button for it, out.
   final PageBuilder? buildSettings;
@@ -282,7 +295,13 @@ class _PanelSceneState extends State<PanelScene>
     final updates = widget.updates;
 
     return ListenableBuilder(
-      listenable: Listenable.merge([sync, page, updates, widget.waiting]),
+      listenable: Listenable.merge([
+        sync,
+        page,
+        updates,
+        widget.waiting,
+        widget.shelf,
+      ]),
       builder: (context, _) => AnimatedSwitcher(
         duration: _reduceMotion
             ? Duration.zero
@@ -326,10 +345,20 @@ class _PanelSceneState extends State<PanelScene>
             onPick: widget.onCopyText!,
             onDone: () => page.value = PanelPage.history,
           ),
+          PanelPage.shelf when widget.shelf != null => ShelfView(
+            key: const ValueKey(PanelPage.shelf),
+            shelf: widget.shelf!,
+            dropping: widget.dropping!,
+            hasMaterial: _hasMaterial,
+            onDragOut: widget.onDragOut!,
+            onPick: widget.onCopyFromShelf!,
+            onDone: () => page.value = PanelPage.history,
+          ),
           // Not available here; the list has no button for it either.
           PanelPage.about ||
           PanelPage.settings ||
-          PanelPage.snippets => const SizedBox.shrink(),
+          PanelPage.snippets ||
+          PanelPage.shelf => const SizedBox.shrink(),
         },
       ),
     );
@@ -356,6 +385,10 @@ class _PanelSceneState extends State<PanelScene>
       onCopyText: widget.onCopyText,
       onSaveSnippet: page == null || !_hasSnippets ? null : _openSnippets,
       onOpenSnippets: page == null || !_hasSnippets ? null : _openSnippets,
+      onOpenShelf: page == null || widget.shelf == null
+          ? null
+          : () => page.value = PanelPage.shelf,
+      shelfCount: widget.shelf?.items.length ?? 0,
       onCopyTogether: widget.onCopyTogether,
       onCopyOneByOne: widget.onCopyOneByOne,
       waiting: widget.waiting?.value ?? 0,

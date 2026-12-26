@@ -4,6 +4,7 @@ import 'package:pastehive/src/history/clipboard_entry.dart';
 import 'package:pastehive/src/history/clipboard_history.dart';
 import 'package:pastehive/src/history/history_store.dart';
 import 'package:pastehive/src/settings/app_settings.dart';
+import 'package:pastehive/src/shelf/shelf.dart';
 import 'package:pastehive/src/shell/panel_controller.dart';
 import 'package:pastehive/src/sync/sync_ports.dart';
 import 'package:pastehive/src/sync/sync_service.dart';
@@ -24,6 +25,8 @@ void main() {
   late FakePictureText pictureText;
   final network = MemoryNetwork();
 
+  late FakeDrags drags;
+
   AppShell buildShell() {
     return AppShell(
       history: history,
@@ -42,6 +45,7 @@ void main() {
       settings: settings,
       shortcuts: shortcuts,
       pictureText: pictureText,
+      drags: drags,
       pasteGap: Duration.zero,
     );
   }
@@ -63,7 +67,100 @@ void main() {
     settings = SettingsController();
     shortcuts = FakeShortcuts();
     pictureText = FakePictureText();
+    drags = FakeDrags();
     addTearDown(panel.dispose);
+  });
+
+  group('shelf', () {
+    late AppShell shell;
+    late Shelf shelf;
+    setUp(() async {
+      clipboard.text = null;
+      window.canPaste = true;
+      shelf = Shelf();
+      shell = buildShell()..shelf = shelf;
+      await shell.start();
+      panel.open();
+    });
+
+    test('holding something over the panel shows the shelf, and letting go '
+        'puts it there', () async {
+      drags.enter();
+      expect(shell.page.value, PanelPage.shelf);
+      expect(shell.dropping.value, isTrue);
+      drags.leave();
+      expect(shell.dropping.value, isFalse);
+      drags
+        ..enter()
+        ..drop(text: 'a note');
+      expect(shell.dropping.value, isFalse);
+      await pumpEventQueue();
+      expect(shelf.items.single.text, 'a note');
+      expect(history.isEmpty, isTrue);
+    });
+
+    test('nothing can be dropped on a view the user may be typing in', () {
+      for (final page in [PanelPage.snippets, PanelPage.sync]) {
+        shell.page.value = page;
+        drags.enter();
+        expect(shell.page.value, page);
+      }
+      shell.page.value = PanelPage.shelf;
+      expect(drags.accepting, isTrue);
+      expect(panel.holdOpen, isFalse);
+    });
+
+    test(
+      'what is dragged out does not come back when it passes the panel',
+      () async {
+        await shelf.add(text: 'one');
+        await shelf.add(text: 'two');
+        expect(shell.dragOut(shelf.items), isTrue);
+        expect(drags.dragged.single.text, 'two\none');
+        shell.page.value = PanelPage.history;
+        drags
+          ..enter()
+          ..drop(text: 'two\none');
+        await pumpEventQueue();
+        expect(shell.dropping.value, isFalse);
+        expect(shelf.items, hasLength(2));
+        drags.end();
+        drags.enter();
+        expect(shell.dropping.value, isTrue);
+      },
+    );
+
+    test('files are dragged as files, and picked ones are pasted', () async {
+      await shelf.add(text: 'one');
+      await shelf.add(files: ['/somewhere/a.txt']);
+      shell.dragOut(shelf.items);
+      expect(drags.dragged.single.files, ['/somewhere/a.txt']);
+      expect(drags.dragged.single.text, isNull);
+      drags.end();
+
+      shell.copyFromShelf(shelf.items.first);
+      await shell.pasted;
+      expect(clipboard.writtenFiles, [
+        ['/somewhere/a.txt'],
+      ]);
+      shell.copyFromShelf(shelf.items.last);
+      await shell.pasted;
+      expect(clipboard.written, ['one']);
+      expect(window.pasteCount, 2);
+    });
+
+    test('a drag that cannot start changes nothing', () async {
+      await shelf.add(text: 'one');
+      drags.canStart = false;
+      expect(shell.dragOut(shelf.items), isFalse);
+      drags.enter();
+      expect(shell.dropping.value, isTrue);
+    });
+
+    test('quitting stops listening for drops', () async {
+      await shell.quit();
+      expect(drags.isWatched, isFalse);
+    });
   });
 
   test(

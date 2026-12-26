@@ -301,6 +301,9 @@ class NoPanelWindow implements PanelWindowPort {
   void hide() {}
 
   @override
+  set letsPointerThrough(bool value) {}
+
+  @override
   bool get canPaste => false;
 
   @override
