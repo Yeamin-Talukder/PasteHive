@@ -133,6 +133,9 @@ class _SettingsViewState extends State<SettingsView> {
                       const SizedBox(height: 22),
                       PanelSectionLabel('History', palette: palette),
                       _buildHistory(palette),
+                      const SizedBox(height: 22),
+                      PanelSectionLabel('Pasting', palette: palette),
+                      _buildPasting(palette),
                     ],
                   ),
                 ),
@@ -220,6 +223,22 @@ class _SettingsViewState extends State<SettingsView> {
                 widget.settings.update(_now.copyWith(openShortcut: '')),
           ),
       ],
+    );
+  }
+
+  Widget _buildPasting(PanelPalette palette) {
+    return PanelCard(
+      palette: palette,
+      child: PanelSwitchRow(
+        title: 'Always Paste as Plain Text',
+        detail:
+            'Leaves out fonts, colors and links. For a single entry, hold '
+            'Shift while choosing it.',
+        palette: palette,
+        value: _now.pastePlain,
+        onChanged: (plain) =>
+            widget.settings.update(_now.copyWith(pastePlain: plain)),
+      ),
     );
   }
 

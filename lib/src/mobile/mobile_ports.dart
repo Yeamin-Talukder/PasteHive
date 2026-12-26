@@ -16,6 +16,7 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 
+import '../history/clipboard_entry.dart' show TextFormatting;
 import '../platform/ports.dart';
 import '../update/update_ports.dart';
 import '../update/update_service.dart';
@@ -187,10 +188,14 @@ class PhoneClipboard implements ClipboardPort {
   Future<ClipboardImage?> readImage() => bridge.readClipboardImage();
 
   @override
-  bool writeText(String text) {
+  bool writeText(String text, {TextFormatting? formatting}) {
     unawaited(bridge.writeClipboard(text));
     return true;
   }
+
+  // A phone pastes plain text; formatting is left out.
+  @override
+  Future<TextFormatting?> readFormatting() async => null;
 
   @override
   bool writeImage(String path) {
@@ -300,6 +305,9 @@ class NoPanelWindow implements PanelWindowPort {
 
   @override
   Future<bool> pasteIntoPreviousWindow() async => false;
+
+  @override
+  Future<bool> pasteIntoFrontWindow() async => false;
 
   @override
   void Function() watchBlur(void Function() onBlur) => () {};

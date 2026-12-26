@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pastehive/src/app_shell.dart';
+import 'package:pastehive/src/history/clipboard_entry.dart';
 import 'package:pastehive/src/history/clipboard_history.dart';
 import 'package:pastehive/src/history/history_store.dart';
 import 'package:pastehive/src/settings/app_settings.dart';
@@ -39,6 +40,7 @@ void main() {
       onQuit: () async => quitCount++,
       settings: settings,
       shortcuts: shortcuts,
+      pasteGap: Duration.zero,
     );
   }
 
@@ -233,6 +235,134 @@ void main() {
       await settings.update(const AppSettings(maxEntries: 2));
       expect(texts(), ['c', 'b']);
       await shell.quit();
+    });
+  });
+
+  group('formatting', () {
+    const bold = TextFormatting(html: '<b>hello</b>');
+
+    test('is kept and pasted back', () async {
+      final shell = buildShell();
+      await shell.start();
+      clipboard.copyFromElsewhere('hello', formatting: bold);
+      await shell.captured;
+      expect(history.entries.first.formatting, bold);
+
+      clipboard.copyFromElsewhere('something else');
+      await shell.captured;
+      shell.copy(history.entries.firstWhere((e) => e.text == 'hello'));
+      expect(clipboard.formatting, bold);
+      await shell.quit();
+    });
+
+    test('is left behind when asked, and not forgotten', () async {
+      final shell = buildShell();
+      await shell.start();
+      clipboard.copyFromElsewhere('hello', formatting: bold);
+      await shell.captured;
+      shell.copy(history.entries.first, plain: true);
+      await shell.captured;
+      expect(clipboard.text, 'hello');
+      expect(clipboard.formatting, isNull);
+      expect(history.entries.first.formatting, bold);
+
+      await settings.update(const AppSettings(pastePlain: true));
+      shell.copy(history.entries.first);
+      expect(clipboard.formatting, isNull);
+      await shell.quit();
+    });
+
+    test('that is far too long is dropped, but not the text', () {
+      history.record(
+        'hello',
+        formatting: TextFormatting(
+          html: 'x' * (ClipboardHistory.maxFormattingLength + 1),
+        ),
+      );
+      expect(history.entries.single.formatting, isNull);
+    });
+
+    test('is saved with the entry', () {
+      history.record(
+        'hello',
+        formatting: const TextFormatting(rtf: r'{\rtf1}'),
+      );
+      final entry = history.entries.single;
+      expect(ClipboardEntry.fromJson(entry.toJson()), entry);
+    });
+  });
+
+  group('several entries', () {
+    late AppShell shell;
+
+    setUp(() async {
+      window = FakeWindow()..canPaste = true;
+      panel = PanelController(
+        pointer: FakePointer(),
+        window: window,
+        pollInterval: const Duration(days: 1),
+      );
+      addTearDown(panel.dispose);
+      shell = buildShell();
+      await shell.start();
+      ['three', 'two', 'one'].forEach(history.record);
+    });
+    tearDown(() => shell.quit());
+
+    List<ClipboardEntry> firstThree() => history.entries.take(3).toList();
+
+    test('are pasted together, a line each', () async {
+      shell.copyTogether(firstThree());
+      await shell.pasted;
+      expect(clipboard.text, 'one\ntwo\nthree');
+      expect(window.pasteCount, 1);
+    });
+
+    test('are pasted together as files when all are files', () {
+      history
+        ..recordFiles(['/a', '/b'])
+        ..recordFiles(['/b', '/c']);
+      shell.copyTogether(history.entries.take(2).toList());
+      expect(clipboard.files, ['/b', '/c', '/a']);
+    });
+
+    test('with a picture among them cannot be joined', () {
+      history.recordImage(path: '/p.png', width: 1, height: 1);
+      expect(AppShell.canJoin(history.entries), isFalse);
+      final before = clipboard.text;
+      shell.copyTogether(history.entries);
+      expect(clipboard.text, before);
+    });
+
+    test('are pasted one by one, one for each press', () async {
+      const next = AppSettings.pasteNextShortcut;
+      expect(shell.copyOneByOne(firstThree()), isTrue);
+      expect(clipboard.text, 'one');
+      expect(shell.waiting.value, 2);
+      // Two quick presses still paste two different things, in order.
+      shortcuts
+        ..press(next)
+        ..press(next);
+      await shell.pasted;
+      expect(clipboard.written, ['one', 'two', 'three']);
+      expect(window.pasteCount, 1);
+      expect(window.frontPasteCount, 2);
+      expect(shell.waiting.value, 0);
+      // The keys go back to the other apps.
+      expect(shortcuts.registered.keys, isNot(contains(next)));
+    });
+
+    test('that wait can be called off', () {
+      shell.copyOneByOne(firstThree());
+      shell.stopWaiting();
+      expect(shell.waiting.value, 0);
+      expect(shortcuts.press(AppSettings.pasteNextShortcut), isFalse);
+    });
+
+    test('are not started when the keys are taken', () {
+      shortcuts.taken.add(AppSettings.pasteNextShortcut);
+      expect(shell.copyOneByOne(firstThree()), isFalse);
+      expect(clipboard.written, isEmpty);
     });
   });
 }

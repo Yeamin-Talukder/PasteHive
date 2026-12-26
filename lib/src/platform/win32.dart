@@ -285,3 +285,14 @@ bool sendPasteKeys() {
     calloc.free(inputs);
   }
 }
+
+final _getAsyncKeyState = _user32
+    .lookupFunction<Int16 Function(Int32), int Function(int)>(
+      'GetAsyncKeyState',
+    );
+
+/// Whether the user is holding Shift, Ctrl, Alt or a Windows key.
+bool modifiersHeld() {
+  const keys = [0x10, 0x11, 0x12, 0x5B, 0x5C];
+  return keys.any((key) => _getAsyncKeyState(key) & 0x8000 != 0);
+}

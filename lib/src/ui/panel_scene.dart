@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 
@@ -39,6 +40,11 @@ class PanelScene extends StatefulWidget {
     required this.controller,
     required this.history,
     required this.onCopy,
+    this.onCopyPlain,
+    this.onCopyTogether,
+    this.onCopyOneByOne,
+    this.waiting,
+    this.onStopWaiting,
     this.sync,
     this.page,
     this.onSendHistory,
@@ -52,6 +58,13 @@ class PanelScene extends StatefulWidget {
   final PanelController controller;
   final ClipboardHistory history;
   final ValueChanged<ClipboardEntry> onCopy;
+
+  /// See [ClipboardPanel] for these.
+  final ValueChanged<ClipboardEntry>? onCopyPlain;
+  final ValueChanged<List<ClipboardEntry>>? onCopyTogether;
+  final bool Function(List<ClipboardEntry>)? onCopyOneByOne;
+  final ValueListenable<int>? waiting;
+  final VoidCallback? onStopWaiting;
 
   /// Sync, when the app has it; without it the panel is the list alone.
   final SyncService? sync;
@@ -257,7 +270,7 @@ class _PanelSceneState extends State<PanelScene>
     final updates = widget.updates;
 
     return ListenableBuilder(
-      listenable: Listenable.merge([sync, page, updates]),
+      listenable: Listenable.merge([sync, page, updates, widget.waiting]),
       builder: (context, _) => AnimatedSwitcher(
         duration: _reduceMotion
             ? Duration.zero
@@ -310,6 +323,11 @@ class _PanelSceneState extends State<PanelScene>
       hasMaterial: _hasMaterial,
       onCopy: widget.onCopy,
       onDismiss: widget.controller.dismiss,
+      onCopyPlain: widget.onCopyPlain,
+      onCopyTogether: widget.onCopyTogether,
+      onCopyOneByOne: widget.onCopyOneByOne,
+      waiting: widget.waiting?.value ?? 0,
+      onStopWaiting: widget.onStopWaiting,
       sync: summary,
       onOpenSync: onOpenSync,
       onOpenAbout: page == null || updates == null

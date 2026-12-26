@@ -4,10 +4,13 @@
 /// Only ever call these on macOS.
 library;
 
+import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 
 import 'package:ffi/ffi.dart';
+
+import 'objc.dart';
 
 final _services = DynamicLibrary.open(
   '/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices',
@@ -124,3 +127,53 @@ bool sendPasteKeys() {
   }
   return true;
 }
+
+final _flagsState = _services
+    .lookupFunction<Uint64 Function(Int32), int Function(int)>(
+      'CGEventSourceFlagsState',
+    );
+
+/// Whether the user is holding Shift, Control, Option or Command.
+bool modifiersHeld() {
+  const hardwareState = 1;
+  const anyModifier = 0x20000 | 0x40000 | 0x80000 | 0x100000;
+  return _flagsState(hardwareState) & anyModifier != 0;
+}
+
+const _rtfType = 'public.rtf';
+
+// The clipboard, or a named one that tests can use without touching it.
+Id _pasteboard(String? name) {
+  final kind = classNamed('NSPasteboard');
+  return name == null
+      ? kind.call0('generalPasteboard')
+      : kind.call1('pasteboardWithName:', nsString(name));
+}
+
+/// The formatted text on the clipboard as RTF, which is all that apps such
+/// as TextEdit and Notes offer besides plain text. Null when there is none.
+///
+/// RTF is ASCII apart from the odd stray byte; each byte is one character.
+String? readRtf({String? pasteboard}) => withPool(() {
+  final bytes = dartBytes(
+    _pasteboard(pasteboard).call1('dataForType:', nsString(_rtfType)),
+  );
+  return bytes == null || bytes.isEmpty ? null : latin1.decode(bytes);
+});
+
+/// Adds [rtf] to what this app has just put on the clipboard, as another
+/// form of the same thing.
+bool addRtf(String rtf, {String? pasteboard}) => withPool(() {
+  final board = _pasteboard(pasteboard);
+  final type = nsString(_rtfType);
+  board.call2(
+    'addTypes:owner:',
+    classNamed('NSArray').call1('arrayWithObject:', type),
+    nullptr,
+  );
+  return board.call2ForBool(
+    'setData:forType:',
+    nsData(latin1.encode(rtf)),
+    type,
+  );
+});

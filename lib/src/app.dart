@@ -29,6 +29,13 @@ class ClipboardApp extends StatelessWidget {
         controller: shell.panel,
         history: shell.history,
         onCopy: shell.copy,
+        onCopyPlain: (entry) => shell.copy(entry, plain: true),
+        onCopyTogether: shell.copyTogether,
+        onCopyOneByOne: shell.shortcuts.isSupported && shell.panel.canPaste
+            ? shell.copyOneByOne
+            : null,
+        waiting: shell.waiting,
+        onStopWaiting: shell.stopWaiting,
         sync: shell.sync,
         page: shell.page,
         onSendHistory: shell.shareHistory,

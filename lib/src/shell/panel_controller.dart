@@ -182,6 +182,9 @@ class PanelController extends ChangeNotifier {
   /// the clipboard there.
   Future<bool> pasteIntoPreviousWindow() => _window.pasteIntoPreviousWindow();
 
+  /// Pastes the clipboard into the app in front.
+  Future<bool> pasteIntoFrontWindow() => _window.pasteIntoFrontWindow();
+
   /// Called by the UI on every frame of the opening and closing animation.
   void setRevealProgress(double progress) {
     final frame = _tracker.panelFrame;

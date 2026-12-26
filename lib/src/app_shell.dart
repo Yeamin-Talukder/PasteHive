@@ -34,6 +34,7 @@ class AppShell {
     this.shortcuts = const NoShortcuts(),
     this.captureAtLaunch = true,
     this.readRetryDelay = const Duration(milliseconds: 60),
+    this.pasteGap = const Duration(milliseconds: 200),
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
@@ -125,6 +126,21 @@ class AppShell {
   /// just put there, and must not be recorded as a new one. The system
   /// re-encodes pictures, so it could not be recognised by its bytes.
   DateTime _ownImageUntil = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// The same for text, whose formatting need not be read back.
+  String? _ownText;
+  DateTime _ownTextUntil = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// Entries still to be pasted one by one, and how many there are.
+  final List<ClipboardEntry> _waiting = [];
+  final ValueNotifier<int> waiting = ValueNotifier(0);
+  Future<void> _lastPaste = Future.value();
+
+  /// How long an app gets to take a paste before the clipboard changes.
+  final Duration pasteGap;
+
+  /// Completes when everything asked to be pasted so far has been.
+  Future<void> get pasted => _lastPaste;
 
   /// Completes when everything copied so far has been read and recorded.
   /// Recording a picture means writing a file, which takes a moment.
@@ -241,7 +257,96 @@ class AppShell {
 
   /// Puts [entry] back on the clipboard, closes the panel and, where the
   /// system allows it, pastes it into whatever the user was working in.
-  void copy(ClipboardEntry entry) {
+  ///
+  /// [plain] leaves the formatting of a text behind; when it is not given the
+  /// settings decide.
+  void copy(ClipboardEntry entry, {bool? plain}) {
+    _put(entry, plain: plain);
+    panel.dismiss();
+    if (panel.canPaste) _lastPaste = panel.pasteIntoPreviousWindow();
+    onPicked?.call(entry);
+  }
+
+  /// The same for a text that is not in the list as it is, such as a snippet
+  /// or a changed copy of an entry.
+  void copyText(String text) => _finishCopy(() => _putText(text));
+
+  void _finishCopy(void Function() put) {
+    put();
+    panel.dismiss();
+    if (panel.canPaste) _lastPaste = panel.pasteIntoPreviousWindow();
+  }
+
+  /// Whether [entries] can be pasted as one thing. Pictures cannot be joined
+  /// to anything.
+  static bool canJoin(List<ClipboardEntry> entries) =>
+      entries.every((entry) => entry.kind != EntryKind.image);
+
+  /// Pastes [entries] at once: files as one set, anything else as text with
+  /// each entry on a line of its own.
+  void copyTogether(List<ClipboardEntry> entries) {
+    if (entries.isEmpty || !canJoin(entries)) return;
+    if (entries.every((entry) => entry.kind == EntryKind.files)) {
+      final files = {for (final entry in entries) ...entry.files}.toList();
+      _finishCopy(() {
+        _clipboard.writeFiles(files);
+        history.recordFiles(files);
+        _queueFilesShare(files);
+      });
+    } else {
+      copyText([for (final entry in entries) entry.text].join('\n'));
+    }
+  }
+
+  /// Pastes the first of [entries] now, and one more each time
+  /// [AppSettings.pasteNextShortcut] is pressed. Returns false, doing
+  /// nothing, when that shortcut cannot be had.
+  bool copyOneByOne(List<ClipboardEntry> entries) {
+    if (entries.isEmpty) return false;
+    stopWaiting();
+    if (entries.length > 1) {
+      if (!shortcuts.register(AppSettings.pasteNextShortcut, _pasteNext)) {
+        return false;
+      }
+      _waiting.addAll(entries.skip(1));
+      waiting.value = _waiting.length;
+    }
+    copy(entries.first);
+    return true;
+  }
+
+  /// Forgets the entries still waiting to be pasted.
+  void stopWaiting() {
+    if (_waiting.isEmpty) return;
+    _waiting.clear();
+    waiting.value = 0;
+    shortcuts.unregister(AppSettings.pasteNextShortcut);
+  }
+
+  // One paste has to arrive before the clipboard changes for the next.
+  void _pasteNext() {
+    _lastPaste = _lastPaste.then((_) async {
+      if (_waiting.isEmpty) return;
+      final entry = _waiting.removeAt(0);
+      _put(entry);
+      if (panel.canPaste) await panel.pasteIntoFrontWindow();
+      await Future<void>.delayed(pasteGap);
+      waiting.value = _waiting.length;
+      if (_waiting.isEmpty) {
+        shortcuts.unregister(AppSettings.pasteNextShortcut);
+      }
+    });
+  }
+
+  void _putText(String text, {TextFormatting? formatting}) {
+    _ownText = text;
+    _ownTextUntil = _clock().add(const Duration(seconds: 2));
+    _clipboard.writeText(text, formatting: formatting);
+    history.record(text);
+    _share(text);
+  }
+
+  void _put(ClipboardEntry entry, {bool? plain}) {
     // The watcher reports these writes as well; recording here keeps things
     // working where the system cannot report changes.
     switch (entry.kind) {
@@ -263,13 +368,9 @@ class AppShell {
           EntryKind.link ||
           EntryKind.email ||
           EntryKind.color:
-        _clipboard.writeText(entry.text);
-        history.record(entry.text);
-        _share(entry.text);
+        final leaveBehind = plain ?? settings?.value.pastePlain ?? false;
+        _putText(entry.text, formatting: leaveBehind ? null : entry.formatting);
     }
-    panel.dismiss();
-    if (panel.canPaste) unawaited(panel.pasteIntoPreviousWindow());
-    onPicked?.call(entry);
   }
 
   /// Records [paths] as files copied on this device and sends them to the
@@ -356,6 +457,7 @@ class AppShell {
   Future<void> quit() async {
     settings?.removeListener(_applySettings);
     _expiry?.cancel();
+    stopWaiting();
     if (_openShortcut.isNotEmpty) shortcuts.unregister(_openShortcut);
     history.removeListener(_syncTray);
     panel.removeListener(_onPanelChanged);
@@ -446,7 +548,8 @@ class AppShell {
     }
     final text = await _clipboard.readText();
     if (text != null && text.trim().isNotEmpty) {
-      if (history.record(text)) _share(text);
+      final formatting = await _formattingOf(text);
+      if (history.record(text, formatting: formatting)) _share(text);
       return;
     }
     final vault = images;
@@ -467,6 +570,26 @@ class AppShell {
         width: image.width,
         height: image.height,
       );
+    }
+  }
+
+  /// How [text], just read from the clipboard, is formatted there.
+  Future<TextFormatting?> _formattingOf(String text) async {
+    // What this app put there itself it already has, looks and all.
+    if (history.paused ||
+        text == _ownText && _clock().isBefore(_ownTextUntil)) {
+      return null;
+    }
+    try {
+      final formatting = await _clipboard.readFormatting();
+      // Something else may have been copied between the two reads.
+      if (formatting == null || await _clipboard.readText() != text) {
+        return null;
+      }
+      return formatting;
+    } on Object catch (error) {
+      debugPrint('Could not read the formatting: $error');
+      return null;
     }
   }
 

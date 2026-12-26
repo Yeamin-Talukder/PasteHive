@@ -14,6 +14,7 @@ import 'package:flutter/painting.dart' show EdgeInsets;
 import 'package:nativeapi/nativeapi.dart' as na;
 import 'package:nativeapi_flutter/nativeapi_flutter.dart' show ImageAsset;
 
+import '../history/clipboard_entry.dart' show TextFormatting;
 import '../shell/panel_controller.dart';
 import 'ports.dart';
 import 'macos.dart' as macos;
@@ -65,7 +66,32 @@ class NativeClipboard implements ClipboardPort {
   }
 
   @override
-  bool writeText(String text) => na.Clipboard.instance.writeText(text);
+  bool writeText(String text, {TextFormatting? formatting}) {
+    if (formatting == null) return na.Clipboard.instance.writeText(text);
+    final html = formatting.html;
+    final rtf = formatting.rtf;
+    final written = html == null
+        ? na.Clipboard.instance.writeText(text)
+        : na.Clipboard.instance.write(
+            na.ClipboardData(
+              text: text,
+              html: html,
+              image: null,
+              filePaths: const [],
+            ),
+          );
+    // The text is there either way; without its looks it is still useful.
+    if (written && rtf != null && Platform.isMacOS) macos.addRtf(rtf);
+    return written || na.Clipboard.instance.writeText(text);
+  }
+
+  @override
+  Future<TextFormatting?> readFormatting() async {
+    final html = await na.Clipboard.instance.readHtmlAsync();
+    final rtf = Platform.isMacOS ? macos.readRtf() : null;
+    final formatting = TextFormatting(html: html, rtf: rtf);
+    return formatting.isEmpty ? null : formatting;
+  }
 
   @override
   bool writeImage(String path) {
@@ -305,8 +331,28 @@ class NativePanelWindow implements PanelWindowPort {
     // The other window needs a moment to become active and put the
     // keyboard back in the field that had it.
     await Future<void>.delayed(const Duration(milliseconds: 90));
+    return _pasteOnWindows();
+  }
+
+  @override
+  Future<bool> pasteIntoFrontWindow() async {
+    if (Platform.isMacOS) return _pasteOnMac();
+    return Platform.isWindows && await _pasteOnWindows();
+  }
+
+  Future<bool> _pasteOnWindows() async {
+    await _modifiersReleased(win32.modifiersHeld);
     lastPasteSent = win32.sendPasteKeys();
     return lastPasteSent!;
+  }
+
+  // Keys still held from the shortcut that started this would turn the
+  // paste into a different shortcut.
+  static Future<void> _modifiersReleased(bool Function() held) async {
+    final waited = Stopwatch()..start();
+    while (held() && waited.elapsed < const Duration(seconds: 1)) {
+      await Future<void>.delayed(const Duration(milliseconds: 15));
+    }
   }
 
   // The panel never took the other app out of the foreground, so that app
@@ -339,6 +385,7 @@ class NativePanelWindow implements PanelWindowPort {
     }
     // The other app needs a moment to get the keyboard back.
     await Future<void>.delayed(const Duration(milliseconds: 90));
+    await _modifiersReleased(macos.modifiersHeld);
     lastPasteSent = macos.sendPasteKeys();
     return lastPasteSent!;
   }

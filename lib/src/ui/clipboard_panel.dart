@@ -9,6 +9,8 @@ import 'package:flutter/services.dart';
 
 import '../history/clipboard_entry.dart';
 import '../history/clipboard_history.dart';
+import '../settings/accelerator.dart';
+import '../settings/app_settings.dart';
 import 'panel_palette.dart';
 import 'panel_surface.dart';
 
@@ -17,7 +19,8 @@ import 'panel_surface.dart';
 ///
 /// Everything can be done from the keyboard: arrows move, Enter copies,
 /// Space previews, Tab changes the filter, Delete removes (and can be
-/// undone). Rows settle in one after another as [reveal] goes from 0 to 1.
+/// undone), Cmd or Ctrl with a digit copies that row, and with Enter marks
+/// one of several to paste. Rows settle in one after another as [reveal] goes from 0 to 1.
 class ClipboardPanel extends StatefulWidget {
   const ClipboardPanel({
     super.key,
@@ -27,6 +30,11 @@ class ClipboardPanel extends StatefulWidget {
     required this.hasMaterial,
     required this.onCopy,
     required this.onDismiss,
+    this.onCopyPlain,
+    this.onCopyTogether,
+    this.onCopyOneByOne,
+    this.waiting = 0,
+    this.onStopWaiting,
     this.sync,
     this.onOpenSync,
     this.onOpenAbout,
@@ -52,6 +60,21 @@ class ClipboardPanel extends StatefulWidget {
 
   final ValueChanged<ClipboardEntry> onCopy;
   final VoidCallback onDismiss;
+
+  /// Copies an entry without its formatting; null where that makes no
+  /// difference.
+  final ValueChanged<ClipboardEntry>? onCopyPlain;
+
+  /// Copies several entries as one. Null leaves marking entries out.
+  final ValueChanged<List<ClipboardEntry>>? onCopyTogether;
+
+  /// Copies several entries, one for each press of a shortcut. Returns false
+  /// when the shortcut cannot be had; null leaves the choice out.
+  final bool Function(List<ClipboardEntry>)? onCopyOneByOne;
+
+  /// How many entries are still waiting to be pasted that way.
+  final int waiting;
+  final VoidCallback? onStopWaiting;
 
   /// What to say about sync in the footer; null leaves sync out of it.
   final SyncSummary? sync;
@@ -113,6 +136,16 @@ class _ClipboardPanelState extends State<ClipboardPanel> {
   /// The entry just copied, so its row can show a check mark on the way out.
   String? _copiedId;
 
+  /// The entries marked to be pasted together, by id, in the order they were
+  /// marked.
+  final List<String> _marked = [];
+
+  /// Whether pasting one by one was asked for and could not be done.
+  bool _oneByOneFailed = false;
+
+  /// Whether Cmd or Ctrl is down, which brings out the row numbers.
+  bool _commandHeld = false;
+
   /// The entry just deleted, while it can still be brought back.
   ClipboardEntry? _deleted;
   Timer? _undoTimer;
@@ -135,6 +168,9 @@ class _ClipboardPanelState extends State<ClipboardPanel> {
       _filter = EntryFilter.all;
       _previewing = false;
       _copiedId = null;
+      _marked.clear();
+      _oneByOneFailed = false;
+      _commandHeld = false;
       if (_scroll.hasClients) _scroll.jumpTo(0);
       _searchFocus.requestFocus();
     }
@@ -160,10 +196,12 @@ class _ClipboardPanelState extends State<ClipboardPanel> {
   // The search field keeps the keyboard the whole time the panel is open, so
   // the keys that drive the list are taken here, before the field sees them.
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    if (event is KeyUpEvent) return KeyEventResult.ignored;
-    final key = event.logicalKey;
     final keyboard = HardwareKeyboard.instance;
     final command = keyboard.isControlPressed || keyboard.isMetaPressed;
+    if (command != _commandHeld) setState(() => _commandHeld = command);
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    final digit = command && !keyboard.isAltPressed ? digitOf(event) : null;
     final typing = _search.text.isNotEmpty;
 
     if (key == LogicalKeyboardKey.arrowDown) {
@@ -173,7 +211,16 @@ class _ClipboardPanelState extends State<ClipboardPanel> {
     } else if (key == LogicalKeyboardKey.enter ||
         key == LogicalKeyboardKey.numpadEnter) {
       final entry = _selectedEntry;
-      if (entry != null) _copy(entry);
+      if (command && widget.onCopyTogether != null) {
+        if (entry != null) _toggleMark(entry);
+        _select(_selected + 1);
+      } else if (_markedEntries.isNotEmpty) {
+        _copyMarked();
+      } else if (entry != null) {
+        _copy(entry, plain: keyboard.isShiftPressed);
+      }
+    } else if (digit != null) {
+      if (digit <= _results.length) _copy(_results[digit - 1]);
     } else if (key == LogicalKeyboardKey.escape) {
       _stepBack();
     } else if (key == LogicalKeyboardKey.tab) {
@@ -195,11 +242,13 @@ class _ClipboardPanelState extends State<ClipboardPanel> {
     return KeyEventResult.handled;
   }
 
-  /// Escape undoes one thing at a time: the preview, then the search, then
-  /// the filter, and only then closes the panel.
+  /// Escape undoes one thing at a time: the preview, then the marks, then the
+  /// search, then the filter, and only then closes the panel.
   void _stepBack() {
     if (_previewing) {
       setState(() => _previewing = false);
+    } else if (_markedEntries.isNotEmpty) {
+      _clearMarks();
     } else if (_search.text.isNotEmpty) {
       _search.clear();
     } else if (_filter != EntryFilter.all) {
@@ -279,10 +328,48 @@ class _ClipboardPanelState extends State<ClipboardPanel> {
     setState(() => _previewing = !_previewing);
   }
 
-  void _copy(ClipboardEntry entry) {
+  void _copy(ClipboardEntry entry, {bool plain = false}) {
     setState(() => _copiedId = entry.id);
-    widget.onCopy(entry);
+    (plain ? widget.onCopyPlain ?? widget.onCopy : widget.onCopy)(entry);
   }
+
+  /// The marked entries that are still there, in the order they were marked.
+  List<ClipboardEntry> get _markedEntries {
+    if (_marked.isEmpty) return const [];
+    final byId = {for (final entry in widget.history.entries) entry.id: entry};
+    return [for (final id in _marked) ?byId[id]];
+  }
+
+  void _toggleMark(ClipboardEntry entry) {
+    setState(() {
+      _oneByOneFailed = false;
+      if (!_marked.remove(entry.id)) _marked.add(entry.id);
+    });
+  }
+
+  void _clearMarks() => setState(() {
+    _marked.clear();
+    _oneByOneFailed = false;
+  });
+
+  /// Pastes the marked entries as one where they can be joined, and
+  /// otherwise one by one.
+  void _copyMarked() {
+    final entries = _markedEntries;
+    if (_canJoin(entries)) {
+      widget.onCopyTogether!(entries);
+    } else {
+      _copyMarkedOneByOne();
+    }
+  }
+
+  void _copyMarkedOneByOne() {
+    final started = widget.onCopyOneByOne?.call(_markedEntries) ?? false;
+    if (!started) setState(() => _oneByOneFailed = true);
+  }
+
+  static bool _canJoin(List<ClipboardEntry> entries) =>
+      entries.every((entry) => entry.kind != EntryKind.image);
 
   void _delete(ClipboardEntry entry) {
     widget.history.remove(entry.id);
@@ -326,6 +413,7 @@ class _ClipboardPanelState extends State<ClipboardPanel> {
           }
           _items = _group(_results, now);
           final previewed = _previewing ? _selectedEntry : null;
+          final marked = _markedEntries;
 
           return Column(
             children: [
@@ -359,6 +447,9 @@ class _ClipboardPanelState extends State<ClipboardPanel> {
                         now: now,
                         onClose: () => setState(() => _previewing = false),
                         onCopy: _copy,
+                        onCopyPlain: widget.onCopyPlain == null
+                            ? null
+                            : (entry) => _copy(entry, plain: true),
                         onTogglePin: (entry) =>
                             widget.history.togglePin(entry.id),
                         onDelete: _delete,
@@ -377,6 +468,25 @@ class _ClipboardPanelState extends State<ClipboardPanel> {
                   ],
                 ),
               ),
+              if (marked.isNotEmpty)
+                _MarkedBar(
+                  palette: palette,
+                  count: marked.length,
+                  failed: _oneByOneFailed,
+                  onTogether: _canJoin(marked)
+                      ? () => widget.onCopyTogether!(marked)
+                      : null,
+                  onOneByOne: widget.onCopyOneByOne == null
+                      ? null
+                      : _copyMarkedOneByOne,
+                  onClear: _clearMarks,
+                )
+              else if (widget.waiting > 0)
+                _WaitingBar(
+                  palette: palette,
+                  count: widget.waiting,
+                  onStop: widget.onStopWaiting,
+                ),
               _Footer(
                 palette: palette,
                 count: _results.length,
@@ -450,12 +560,24 @@ class _ClipboardPanelState extends State<ClipboardPanel> {
                 now: now,
                 selected: entryIndex == _selected && !widget.touch,
                 copied: entry.id == _copiedId,
+                mark: _marked.contains(entry.id)
+                    ? _marked.indexOf(entry.id) + 1
+                    : null,
+                digit: _commandHeld && entryIndex < 9 ? entryIndex + 1 : null,
                 onHover: () {
                   if (_selected != entryIndex) {
                     setState(() => _selected = entryIndex);
                   }
                 },
-                onCopy: () => _copy(entry),
+                onCopy: () {
+                  final keyboard = HardwareKeyboard.instance;
+                  if (widget.onCopyTogether != null &&
+                      (keyboard.isMetaPressed || keyboard.isControlPressed)) {
+                    _toggleMark(entry);
+                  } else {
+                    _copy(entry, plain: keyboard.isShiftPressed);
+                  }
+                },
                 onPreview: () => setState(() {
                   _selected = entryIndex;
                   _previewing = true;
@@ -762,6 +884,8 @@ class _EntryRow extends StatefulWidget {
     required this.now,
     required this.selected,
     required this.copied,
+    required this.mark,
+    required this.digit,
     required this.onHover,
     required this.onCopy,
     required this.onPreview,
@@ -774,6 +898,12 @@ class _EntryRow extends StatefulWidget {
   final DateTime now;
   final bool selected;
   final bool copied;
+
+  /// Its place among the entries marked to be pasted, from 1.
+  final int? mark;
+
+  /// The digit that copies it, while those are showing.
+  final int? digit;
   final VoidCallback onHover;
   final VoidCallback onCopy;
   final VoidCallback onPreview;
@@ -888,6 +1018,27 @@ class _EntryRowState extends State<_EntryRow> {
         ),
       ];
     }
+    if (widget.mark != null) {
+      return [
+        const SizedBox(width: 6),
+        _Badge(
+          '${widget.mark}',
+          fill: palette.accent,
+          color: const Color(0xFFFFFFFF),
+          semanticLabel: 'Marked, number ${widget.mark}',
+        ),
+      ];
+    }
+    if (widget.digit != null) {
+      return [
+        const SizedBox(width: 6),
+        _Badge(
+          '${widget.digit}',
+          fill: palette.controlFill,
+          color: palette.label,
+        ),
+      ];
+    }
     if (widget.selected) {
       return [
         const SizedBox(width: 4),
@@ -926,6 +1077,164 @@ class _EntryRowState extends State<_EntryRow> {
       ];
     }
     return const [];
+  }
+}
+
+/// A number at the end of a row.
+class _Badge extends StatelessWidget {
+  const _Badge(
+    this.text, {
+    required this.fill,
+    required this.color,
+    this.semanticLabel,
+  });
+
+  final String text;
+  final Color fill;
+  final Color color;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
+      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      decoration: ShapeDecoration(color: fill, shape: const StadiumBorder()),
+      child: Text(
+        text,
+        semanticsLabel: semanticLabel,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: color,
+        ),
+      ),
+    );
+  }
+}
+
+/// What can be done with the marked entries.
+class _MarkedBar extends StatelessWidget {
+  const _MarkedBar({
+    required this.palette,
+    required this.count,
+    required this.failed,
+    required this.onTogether,
+    required this.onOneByOne,
+    required this.onClear,
+  });
+
+  final PanelPalette palette;
+  final int count;
+  final bool failed;
+
+  /// Null when the entries cannot be joined.
+  final VoidCallback? onTogether;
+  final VoidCallback? onOneByOne;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final keys = describeAccelerator(AppSettings.pasteNextShortcut);
+    return _Bar(
+      palette: palette,
+      note: failed
+          ? 'Not possible: something else uses $keys.'
+          : onOneByOne == null
+          ? '$count marked'
+          : '$count marked. One by one, $keys pastes the next.',
+      buttons: [
+        PanelButton(
+          label: 'Paste Together',
+          palette: palette,
+          compact: true,
+          style: onTogether == null
+              ? PanelButtonStyle.plain
+              : PanelButtonStyle.prominent,
+          onPressed: onTogether,
+        ),
+        if (onOneByOne != null)
+          PanelButton(
+            label: 'One by One',
+            palette: palette,
+            compact: true,
+            onPressed: onOneByOne,
+          ),
+        PanelButton(
+          label: 'Clear',
+          palette: palette,
+          compact: true,
+          onPressed: onClear,
+        ),
+      ],
+    );
+  }
+}
+
+/// Says that entries are waiting to be pasted one by one.
+class _WaitingBar extends StatelessWidget {
+  const _WaitingBar({
+    required this.palette,
+    required this.count,
+    required this.onStop,
+  });
+
+  final PanelPalette palette;
+  final int count;
+  final VoidCallback? onStop;
+
+  @override
+  Widget build(BuildContext context) {
+    final keys = describeAccelerator(AppSettings.pasteNextShortcut);
+    return _Bar(
+      palette: palette,
+      note: '$count still to paste. $keys pastes the next.',
+      buttons: [
+        PanelButton(
+          label: 'Stop',
+          palette: palette,
+          compact: true,
+          onPressed: onStop,
+        ),
+      ],
+    );
+  }
+}
+
+/// A strip over the footer: a note, and buttons under it.
+class _Bar extends StatelessWidget {
+  const _Bar({
+    required this.palette,
+    required this.note,
+    required this.buttons,
+  });
+
+  final PanelPalette palette;
+  final String note;
+  final List<Widget> buttons;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(14, 9, 14, 10),
+      decoration: BoxDecoration(
+        color: palette.rowHover,
+        border: Border(top: BorderSide(color: palette.separator)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            liveRegion: true,
+            child: Text(note, style: const TextStyle(fontSize: 12)),
+          ),
+          const SizedBox(height: 7),
+          Wrap(spacing: 6, runSpacing: 6, children: buttons),
+        ],
+      ),
+    );
   }
 }
 
@@ -999,6 +1308,7 @@ class _PreviewLayer extends StatelessWidget {
     required this.now,
     required this.onClose,
     required this.onCopy,
+    required this.onCopyPlain,
     required this.onTogglePin,
     required this.onDelete,
   });
@@ -1009,6 +1319,7 @@ class _PreviewLayer extends StatelessWidget {
   final DateTime now;
   final VoidCallback onClose;
   final ValueChanged<ClipboardEntry> onCopy;
+  final ValueChanged<ClipboardEntry>? onCopyPlain;
   final ValueChanged<ClipboardEntry> onTogglePin;
   final ValueChanged<ClipboardEntry> onDelete;
 
@@ -1063,6 +1374,9 @@ class _PreviewLayer extends StatelessWidget {
                     now: now,
                     onClose: onClose,
                     onCopy: () => onCopy(entry),
+                    onCopyPlain: onCopyPlain == null
+                        ? null
+                        : () => onCopyPlain!(entry),
                     onTogglePin: () => onTogglePin(entry),
                     onDelete: () => onDelete(entry),
                   ),
@@ -1081,6 +1395,7 @@ class _PreviewSheet extends StatelessWidget {
     required this.now,
     required this.onClose,
     required this.onCopy,
+    required this.onCopyPlain,
     required this.onTogglePin,
     required this.onDelete,
   });
@@ -1090,6 +1405,7 @@ class _PreviewSheet extends StatelessWidget {
   final DateTime now;
   final VoidCallback onClose;
   final VoidCallback onCopy;
+  final VoidCallback? onCopyPlain;
   final VoidCallback onTogglePin;
   final VoidCallback onDelete;
 
@@ -1192,6 +1508,21 @@ class _PreviewSheet extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 10),
+            if (entry.formatting != null && onCopyPlain != null) ...[
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  PanelButton(
+                    label: 'Copy Without Formatting',
+                    palette: palette,
+                    compact: true,
+                    onPressed: onCopyPlain,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+            ],
             Row(
               children: [
                 PanelButton(

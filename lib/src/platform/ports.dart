@@ -10,6 +10,8 @@ import 'dart:ui';
 
 import 'package:flutter/painting.dart' show EdgeInsets;
 
+import '../history/clipboard_entry.dart' show TextFormatting;
+
 /// A picture read from the clipboard.
 class ClipboardImage {
   const ClipboardImage({
@@ -46,7 +48,12 @@ abstract interface class ClipboardPort {
   Future<ClipboardImage?> readImage();
 
   /// Puts [text] on the clipboard. Returns false when the system refused.
-  bool writeText(String text);
+  /// Puts [text] on the clipboard, with its [formatting] when given, for
+  /// apps that can use it.
+  bool writeText(String text, {TextFormatting? formatting});
+
+  /// The formatting of the text on the clipboard, or null for plain text.
+  Future<TextFormatting?> readFormatting();
 
   /// Puts the picture in the file at [path] on the clipboard.
   bool writeImage(String path);
@@ -144,6 +151,10 @@ abstract interface class PanelWindowPort {
   /// that could not be done; the clipboard keeps what was put on it either
   /// way.
   Future<bool> pasteIntoPreviousWindow();
+
+  /// Pastes the clipboard into the app in front, for when the panel was not
+  /// open to begin with.
+  Future<bool> pasteIntoFrontWindow();
 
   /// Calls [onBlur] when the window stops being the one receiving keys.
   /// Returns a function that stops listening.

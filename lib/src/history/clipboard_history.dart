@@ -37,6 +37,9 @@ class ClipboardHistory extends ChangeNotifier {
   /// Copies longer than this many characters are not recorded.
   final int maxTextLength;
 
+  /// Formatting longer than this is left out; the text is still kept.
+  static const maxFormattingLength = 1000000;
+
   final Duration saveDelay;
 
   List<ClipboardEntry> _entries = const [];
@@ -100,15 +103,8 @@ class ClipboardHistory extends ChangeNotifier {
         else
           () {
             changed = true;
-            return ClipboardEntry(
-              id: entry.id,
-              text: entry.text,
-              copiedAt: entry.copiedAt,
-              pinned: entry.pinned,
-              source: entry.source,
+            return entry.copyWith(
               imagePath: path.join(folder, path.basename(entry.imagePath!)),
-              imageWidth: entry.imageWidth,
-              imageHeight: entry.imageHeight,
             );
           }(),
     ];
@@ -118,11 +114,23 @@ class ClipboardHistory extends ChangeNotifier {
   /// Records [text] as just copied, on the device named [source] or, when
   /// that is null, on this one. Returns false when it was not recorded:
   /// capturing is paused, the text is blank, or it is too long.
-  bool record(String text, {String? source}) {
+  ///
+  /// [formatting] is kept with it unless it is unreasonably long. Text that
+  /// is already here keeps the formatting it had when none is given.
+  bool record(String text, {String? source, TextFormatting? formatting}) {
     if (text.trim().isEmpty || text.length > maxTextLength) return false;
     return _record(
-      (id, now) =>
-          ClipboardEntry(id: id, text: text, copiedAt: now, source: source),
+      (id, now) => ClipboardEntry(
+        id: id,
+        text: text,
+        copiedAt: now,
+        source: source,
+        formatting: formatting == null || formatting.isEmpty
+            ? null
+            : formatting.length > maxFormattingLength
+            ? null
+            : formatting,
+      ),
       source: source,
     );
   }
@@ -176,7 +184,12 @@ class ClipboardHistory extends ChangeNotifier {
         .where((entry) => entry.signature == candidate.signature)
         .firstOrNull;
     final next = [
-      existing?.copyWith(copiedAt: now, source: () => source) ?? candidate,
+      existing?.copyWith(
+            copiedAt: now,
+            source: () => source,
+            formatting: candidate.formatting,
+          ) ??
+          candidate,
       for (final entry in _entries)
         if (!identical(entry, existing)) entry,
     ];

@@ -32,6 +32,30 @@ enum EntryKind {
   files,
 }
 
+/// The looks of a copied text: fonts, colours, links and tables, in the
+/// forms other apps put on the clipboard next to the plain text.
+@immutable
+class TextFormatting {
+  const TextFormatting({this.html, this.rtf});
+
+  /// An HTML fragment.
+  final String? html;
+
+  /// Rich Text Format, one character per byte. Only on a Mac.
+  final String? rtf;
+
+  bool get isEmpty => (html ?? '').isEmpty && (rtf ?? '').isEmpty;
+
+  int get length => (html?.length ?? 0) + (rtf?.length ?? 0);
+
+  @override
+  bool operator ==(Object other) =>
+      other is TextFormatting && other.html == html && other.rtf == rtf;
+
+  @override
+  int get hashCode => Object.hash(html, rtf);
+}
+
 /// One thing that was copied: some text, an image, or a set of files.
 @immutable
 class ClipboardEntry {
@@ -45,9 +69,15 @@ class ClipboardEntry {
     this.imageWidth,
     this.imageHeight,
     this.files = const [],
+    this.formatting,
+    this.imageText,
   });
 
   factory ClipboardEntry.fromJson(Map<String, Object?> json) {
+    final formatting = TextFormatting(
+      html: json['html'] as String?,
+      rtf: json['rtf'] as String?,
+    );
     return ClipboardEntry(
       id: json['id']! as String,
       text: json['text']! as String,
@@ -63,6 +93,8 @@ class ClipboardEntry {
       files: [
         for (final file in json['files'] as List? ?? const []) file as String,
       ],
+      formatting: formatting.isEmpty ? null : formatting,
+      imageText: json['imageText'] as String?,
     );
   }
 
@@ -99,6 +131,14 @@ class ClipboardEntry {
   /// The full paths of the copied files and folders; empty unless this is a
   /// set of files.
   final List<String> files;
+
+  /// How the copied text looked, when it came with formatting. It stays on
+  /// this device: only the text itself is synced.
+  final TextFormatting? formatting;
+
+  /// The words found in the image; empty when there are none, and null as
+  /// long as nobody has looked.
+  final String? imageText;
 
   /// Whether this arrived from another device.
   bool get isSynced => source != null;
@@ -175,6 +215,9 @@ class ClipboardEntry {
     DateTime? copiedAt,
     bool? pinned,
     String? Function()? source,
+    String? imagePath,
+    TextFormatting? formatting,
+    String? imageText,
   }) {
     return ClipboardEntry(
       id: id,
@@ -182,10 +225,12 @@ class ClipboardEntry {
       copiedAt: copiedAt ?? this.copiedAt,
       pinned: pinned ?? this.pinned,
       source: source == null ? this.source : source(),
-      imagePath: imagePath,
+      imagePath: imagePath ?? this.imagePath,
       imageWidth: imageWidth,
       imageHeight: imageHeight,
       files: files,
+      formatting: formatting ?? this.formatting,
+      imageText: imageText ?? this.imageText,
     );
   }
 
@@ -199,6 +244,9 @@ class ClipboardEntry {
     if (imageWidth != null) 'imageWidth': imageWidth,
     if (imageHeight != null) 'imageHeight': imageHeight,
     if (files.isNotEmpty) 'files': files,
+    if (formatting?.html != null) 'html': formatting!.html,
+    if (formatting?.rtf != null) 'rtf': formatting!.rtf,
+    if (imageText != null) 'imageText': imageText,
   };
 
   @override
@@ -212,6 +260,8 @@ class ClipboardEntry {
       other.imagePath == imagePath &&
       other.imageWidth == imageWidth &&
       other.imageHeight == imageHeight &&
+      other.formatting == formatting &&
+      other.imageText == imageText &&
       listEquals(other.files, files);
 
   @override
@@ -222,6 +272,8 @@ class ClipboardEntry {
     pinned,
     source,
     imagePath,
+    formatting,
+    imageText,
     Object.hashAll(files),
   );
 

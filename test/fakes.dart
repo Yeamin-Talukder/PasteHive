@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter/painting.dart' show EdgeInsets;
+import 'package:pastehive/src/history/clipboard_entry.dart' show TextFormatting;
 import 'package:pastehive/src/history/clipboard_history.dart';
 import 'package:pastehive/src/history/history_store.dart';
 import 'package:pastehive/src/platform/ports.dart';
@@ -97,6 +98,16 @@ class FakeWindow implements PanelWindowPort {
     return true;
   }
 
+  /// Pastes made without the panel having been open.
+  int frontPasteCount = 0;
+
+  @override
+  Future<bool> pasteIntoFrontWindow() async {
+    if (!canPaste) return false;
+    frontPasteCount++;
+    return true;
+  }
+
   @override
   void Function() watchBlur(void Function() onBlur) {
     _onBlur = onBlur;
@@ -108,6 +119,7 @@ class FakeClipboard implements ClipboardPort {
   FakeClipboard({this.text, this.canWatch = true});
 
   String? text;
+  TextFormatting? formatting;
   List<String> files = const [];
   ClipboardImage? image;
 
@@ -126,8 +138,9 @@ class FakeClipboard implements ClipboardPort {
   bool get isWatched => _watchers.isNotEmpty;
 
   /// Pretends another app copied [value].
-  void copyFromElsewhere(String value) {
+  void copyFromElsewhere(String value, {TextFormatting? formatting}) {
     text = value;
+    this.formatting = formatting;
     files = const [];
     image = null;
     _notify();
@@ -208,11 +221,14 @@ class FakeClipboard implements ClipboardPort {
   }
 
   @override
-  bool writeText(String text) {
+  bool writeText(String text, {TextFormatting? formatting}) {
     written.add(text);
-    copyFromElsewhere(text);
+    copyFromElsewhere(text, formatting: formatting);
     return true;
   }
+
+  @override
+  Future<TextFormatting?> readFormatting() async => formatting;
 }
 
 class FakeShortcuts implements ShortcutPort {
