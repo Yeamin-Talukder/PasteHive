@@ -20,6 +20,7 @@ class SettingsView extends StatefulWidget {
     this.shortcutTaken = false,
     this.onRecordingShortcut,
     this.encrypted = false,
+    this.canReadPictures = false,
   });
 
   final SettingsController settings;
@@ -41,6 +42,9 @@ class SettingsView extends StatefulWidget {
 
   /// Whether the saved history is encrypted.
   final bool encrypted;
+
+  /// Whether this system can find the words in pictures.
+  final bool canReadPictures;
 
   @override
   State<SettingsView> createState() => _SettingsViewState();
@@ -320,6 +324,19 @@ class _SettingsViewState extends State<SettingsView> {
                   onPressed: () => setState(() => _pending = null),
                 ),
               ],
+            ),
+          ],
+          if (widget.canReadPictures) ...[
+            PanelDivider(palette: palette),
+            PanelSwitchRow(
+              title: 'Find Words in Pictures',
+              detail:
+                  'So that a search finds a picture by the text in it. The '
+                  'pictures are read on this device.',
+              palette: palette,
+              value: _now.readPictures,
+              onChanged: (read) =>
+                  widget.settings.update(_now.copyWith(readPictures: read)),
             ),
           ],
           PanelDivider(palette: palette),

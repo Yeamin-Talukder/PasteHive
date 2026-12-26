@@ -40,6 +40,9 @@ class ClipboardHistory extends ChangeNotifier {
   /// Formatting longer than this is left out; the text is still kept.
   static const maxFormattingLength = 1000000;
 
+  /// Of the words in a picture, this many characters are kept.
+  static const maxImageTextLength = 20000;
+
   final Duration saveDelay;
 
   List<ClipboardEntry> _entries = const [];
@@ -154,6 +157,18 @@ class ClipboardHistory extends ChangeNotifier {
       ),
       source: source,
     );
+  }
+
+  /// Keeps [text] as the words found in the picture stored at [path].
+  void setImageText(String path, String text) {
+    final kept = text.length > maxImageTextLength
+        ? text.substring(0, maxImageTextLength)
+        : text;
+    if (!_entries.any((entry) => entry.imagePath == path)) return;
+    _commit([
+      for (final entry in _entries)
+        entry.imagePath == path ? entry.copyWith(imageText: kept) : entry,
+    ]);
   }
 
   /// Records copied files and folders, by their full paths. [source] names
@@ -345,7 +360,7 @@ class ClipboardHistory extends ChangeNotifier {
   // one find it.
   static String _searchable(ClipboardEntry entry) =>
       entry.kind == EntryKind.image
-      ? 'image picture photo screenshot'
+      ? 'image picture photo screenshot ${entry.imageText ?? ''}'.toLowerCase()
       : entry.text.toLowerCase();
 
   static bool _matches(String haystack, List<String> words) {

@@ -161,6 +161,13 @@ abstract interface class PanelWindowPort {
   void Function() watchBlur(void Function() onBlur);
 }
 
+/// Finds the words in a picture.
+abstract interface class PictureTextPort {
+  /// The text in the picture [file], a line for each line found, empty when
+  /// there is none. Null, or an error, when it could not be looked at.
+  Future<String?> read(String file);
+}
+
 /// Keyboard shortcuts that work whatever app is in front.
 abstract interface class ShortcutPort {
   bool get isSupported;

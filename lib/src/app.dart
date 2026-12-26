@@ -61,6 +61,7 @@ class ClipboardApp extends StatelessWidget {
             ? shell.choosingShortcut
             : null,
         encrypted: shell.historyEncrypted,
+        canReadPictures: shell.pictureText != null,
       ),
     );
   }

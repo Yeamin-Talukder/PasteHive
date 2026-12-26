@@ -503,6 +503,7 @@ class _ClipboardPanelState extends State<ClipboardPanel> {
                                 _draft = draft == entry.text ? null : draft;
                               }),
                         onSaveSnippet: widget.onSaveSnippet,
+                        onCopyText: widget.onCopyText,
                         onCopyPlain: widget.onCopyPlain == null
                             ? null
                             : (entry) => _copy(entry, plain: true),
@@ -1372,6 +1373,7 @@ class _PreviewLayer extends StatelessWidget {
     required this.draft,
     required this.onDraft,
     required this.onSaveSnippet,
+    required this.onCopyText,
     required this.onTogglePin,
     required this.onDelete,
   });
@@ -1388,6 +1390,7 @@ class _PreviewLayer extends StatelessWidget {
   final String? draft;
   final void Function(ClipboardEntry entry, String draft)? onDraft;
   final ValueChanged<String>? onSaveSnippet;
+  final ValueChanged<String>? onCopyText;
   final ValueChanged<ClipboardEntry> onTogglePin;
   final ValueChanged<ClipboardEntry> onDelete;
 
@@ -1450,6 +1453,7 @@ class _PreviewLayer extends StatelessWidget {
                         ? null
                         : (text) => onDraft!(entry, text),
                     onSaveSnippet: onSaveSnippet,
+                    onCopyText: onCopyText,
                     onTogglePin: () => onTogglePin(entry),
                     onDelete: () => onDelete(entry),
                   ),
@@ -1472,6 +1476,7 @@ class _PreviewSheet extends StatefulWidget {
     required this.draft,
     required this.onDraft,
     required this.onSaveSnippet,
+    required this.onCopyText,
     required this.onTogglePin,
     required this.onDelete,
   });
@@ -1489,6 +1494,9 @@ class _PreviewSheet extends StatefulWidget {
   /// Takes a new version of the text; null leaves the changes out.
   final ValueChanged<String>? onDraft;
   final ValueChanged<String>? onSaveSnippet;
+
+  /// Copies a text other than the entry: the words in a picture.
+  final ValueChanged<String>? onCopyText;
   final VoidCallback onTogglePin;
   final VoidCallback onDelete;
 
@@ -1714,6 +1722,11 @@ class _PreviewSheetState extends State<_PreviewSheet> {
           ),
         if (isText && widget.onSaveSnippet != null)
           tool('Save as Snippet', () => widget.onSaveSnippet!(text)),
+        if ((entry.imageText ?? '').isNotEmpty && widget.onCopyText != null)
+          tool(
+            'Copy Text in Picture',
+            () => widget.onCopyText!(entry.imageText!),
+          ),
         if (entry.formatting != null &&
             widget.draft == null &&
             widget.onCopyPlain != null)

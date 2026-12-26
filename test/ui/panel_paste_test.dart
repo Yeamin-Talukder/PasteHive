@@ -255,4 +255,16 @@ void main() {
     expect(log, ['copy bravo']);
     await tester.pump(const Duration(seconds: 1));
   }, variant: TargetPlatformVariant.desktop());
+
+  testWidgets('copies the words found in a picture', (tester) async {
+    history
+      ..recordImage(path: '/missing.png', width: 4, height: 4)
+      ..setImageText('/missing.png', 'Invoice 48213');
+    await pump(tester);
+    await openPreview(tester);
+    expect(find.text('QR Code'), findsNothing);
+    await tester.tap(find.text('Copy Text in Picture'));
+    expect(log, ['text Invoice 48213']);
+    await tester.pump(const Duration(seconds: 1));
+  });
 }

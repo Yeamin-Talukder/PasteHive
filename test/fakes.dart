@@ -231,6 +231,19 @@ class FakeClipboard implements ClipboardPort {
   Future<TextFormatting?> readFormatting() async => formatting;
 }
 
+class FakePictureText implements PictureTextPort {
+  /// The words in each picture, by its file name; one that is not here cannot
+  /// be read.
+  final Map<String, String> words = {};
+  final List<String> asked = [];
+
+  @override
+  Future<String?> read(String file) async {
+    asked.add(file);
+    return words[file.split(RegExp(r'[/\\]')).last];
+  }
+}
+
 class FakeShortcuts implements ShortcutPort {
   /// What is registered, by its keys.
   final Map<String, void Function()> registered = {};

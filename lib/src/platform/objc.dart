@@ -51,6 +51,9 @@ final _sendBytes = _sendAddress
 final _sendForInt = _sendAddress
     .cast<NativeFunction<Long Function(Id, Id)>>()
     .asFunction<int Function(Id, Id)>();
+final _sendForBool = _sendAddress
+    .cast<NativeFunction<Bool Function(Id, Id, Id)>>()
+    .asFunction<bool Function(Id, Id, Id)>();
 final _send2ForBool = _sendAddress
     .cast<NativeFunction<Bool Function(Id, Id, Id, Id)>>()
     .asFunction<bool Function(Id, Id, Id, Id)>();
@@ -103,6 +106,11 @@ extension Messages on Id {
 
   int callForInt(String name) => _sendForInt(this, _selector(name));
 }
+
+/// Whether [object] knows the method [name], for ones that came with a later
+/// macOS.
+bool respondsTo(Id object, String name) =>
+    _sendForBool(object, _selector('respondsToSelector:'), _selector(name));
 
 /// An NSString, good until the pool around it ends.
 Id nsString(String value) {

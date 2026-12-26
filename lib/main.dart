@@ -15,6 +15,7 @@ import 'src/mobile/mobile_main.dart';
 import 'src/history/file_vault.dart';
 import 'src/history/image_vault.dart';
 import 'src/platform/native_ports.dart';
+import 'src/platform/picture_text.dart';
 import 'src/platform/ports.dart';
 import 'src/settings/app_settings.dart';
 import 'src/shell/panel_controller.dart';
@@ -128,6 +129,7 @@ Future<void> main() async {
     clipboard: const NativeClipboard(),
     tray: NativeTray(),
     settings: settings,
+    pictureText: checking ? null : systemPictureText(),
     // A self-check does not take keys from the app that is running.
     shortcuts: checking ? const NoShortcuts() : NativeShortcuts(),
     onQuit: () async => exit(0),

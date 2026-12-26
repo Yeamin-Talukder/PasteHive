@@ -33,6 +33,7 @@ class AppShell {
     this.receivedFiles,
     this.settings,
     this.shortcuts = const NoShortcuts(),
+    this.pictureText,
     this.captureAtLaunch = true,
     this.readRetryDelay = const Duration(milliseconds: 60),
     this.pasteGap = const Duration(milliseconds: 200),
@@ -65,6 +66,17 @@ class AppShell {
 
   /// Keyboard shortcuts that work from any app.
   final ShortcutPort shortcuts;
+
+  /// Finds the words in copied pictures, so that a search finds the pictures;
+  /// null where the system cannot.
+  final PictureTextPort? pictureText;
+
+  /// Pictures that could not be looked at; not tried again until next time.
+  final Set<String> _unreadable = {};
+  Future<void> _lastPictureRead = Future.value();
+
+  /// Completes when every picture so far has been looked at.
+  Future<void> get picturesRead => _lastPictureRead;
 
   /// Whether the shortcut that opens the panel could not be had, as when
   /// another app uses the same keys.
@@ -440,6 +452,39 @@ class AppShell {
             (_) => history.dropExpired(),
           );
     _applyShortcut();
+    _readPictures();
+  }
+
+  /// Looks for words in the pictures nobody has looked at yet, one at a time
+  /// and newest first.
+  void _readPictures() {
+    final reader = pictureText;
+    if (reader == null) return;
+    _lastPictureRead = _lastPictureRead.then((_) async {
+      while (settings?.value.readPictures ?? true) {
+        final next = history.entries
+            .where(
+              (entry) =>
+                  entry.imagePath != null &&
+                  entry.imageText == null &&
+                  !_unreadable.contains(entry.imagePath),
+            )
+            .map((entry) => entry.imagePath!)
+            .firstOrNull;
+        if (next == null) return;
+        String? text;
+        try {
+          text = await reader.read(next);
+        } on Object catch (error) {
+          debugPrint('Could not look for text in a picture: $error');
+        }
+        if (text == null) {
+          _unreadable.add(next);
+        } else {
+          history.setImageText(next, text);
+        }
+      }
+    });
   }
 
   void _applyShortcut() {
@@ -569,6 +614,7 @@ class AppShell {
       height: image.height,
     );
     if (recorded) {
+      _readPictures();
       _sendImage(
         path.basename(stored),
         image.png,
@@ -742,6 +788,7 @@ class AppShell {
       height: image.height,
       source: image.fromName,
     );
+    _readPictures();
   }
 
   void _share(String text) {

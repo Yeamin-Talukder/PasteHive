@@ -21,6 +21,7 @@ void main() {
   late int quitCount;
   late SettingsController settings;
   late FakeShortcuts shortcuts;
+  late FakePictureText pictureText;
   final network = MemoryNetwork();
 
   AppShell buildShell() {
@@ -40,6 +41,7 @@ void main() {
       onQuit: () async => quitCount++,
       settings: settings,
       shortcuts: shortcuts,
+      pictureText: pictureText,
       pasteGap: Duration.zero,
     );
   }
@@ -60,6 +62,7 @@ void main() {
     quitCount = 0;
     settings = SettingsController();
     shortcuts = FakeShortcuts();
+    pictureText = FakePictureText();
     addTearDown(panel.dispose);
   });
 
@@ -363,6 +366,45 @@ void main() {
       shortcuts.taken.add(AppSettings.pasteNextShortcut);
       expect(shell.copyOneByOne(firstThree()), isFalse);
       expect(clipboard.written, isEmpty);
+    });
+  });
+
+  group('words in pictures', () {
+    setUp(() {
+      history
+        ..recordImage(path: '/v/a.png', width: 1, height: 1)
+        ..recordImage(path: '/v/broken.png', width: 1, height: 1)
+        ..recordImage(path: '/v/b.png', width: 1, height: 1);
+      pictureText.words.addAll({'a.png': 'Invoice 48213', 'b.png': ''});
+    });
+
+    test('are found, and a search finds the picture by them', () async {
+      final shell = buildShell();
+      await shell.start();
+      await shell.picturesRead;
+      expect(history.search('invoice').single.imagePath, '/v/a.png');
+      expect(history.search('picture'), hasLength(3));
+
+      // Each is looked at once, also those with nothing to find.
+      expect(pictureText.asked, ['/v/b.png', '/v/broken.png', '/v/a.png']);
+      await settings.update(const AppSettings(maxEntries: 100));
+      await shell.picturesRead;
+      expect(pictureText.asked, hasLength(3));
+      final entry = history.search('invoice').single;
+      expect(ClipboardEntry.fromJson(entry.toJson()), entry);
+      await shell.quit();
+    });
+
+    test('are left alone when the user says so', () async {
+      await settings.update(const AppSettings(readPictures: false));
+      final shell = buildShell();
+      await shell.start();
+      await shell.picturesRead;
+      expect(pictureText.asked, isEmpty);
+      await settings.update(const AppSettings());
+      await shell.picturesRead;
+      expect(pictureText.asked, hasLength(3));
+      await shell.quit();
     });
   });
 }
