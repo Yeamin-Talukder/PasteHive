@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pastehive/src/sync/secure_channel.dart';
+import 'package:pastehive/src/sync/sync_key.dart';
 import 'package:pastehive/src/sync/sync_ports.dart';
 import 'package:pastehive/src/sync/sync_service.dart';
 
@@ -82,6 +84,8 @@ Future<void> pairDevices(
   unawaited(asker.requestPairing(answerer.deviceId));
   await eventually(() => answerer.requests.isNotEmpty, reason: 'the request');
   await answerer.accept(answerer.requests.first);
+  await eventually(() => asker.outgoing?.code != null, reason: 'the code');
+  asker.confirmOutgoing();
   await eventually(() {
     // Both restart with the shared key; they find each other again by
     // their announcements.
@@ -255,6 +259,123 @@ void main() {
       await mac.service.requestPairing(pc.service.deviceId);
 
       expect(mac.service.outgoing!.state, OutgoingState.failed);
+    });
+
+    test('accepting is not enough: the asking user confirms too', () async {
+      await mac.service.setEnabled(true);
+      await pc.service.setEnabled(true);
+      network.announce();
+      await eventually(() => mac.service.nearby.isNotEmpty);
+      unawaited(mac.service.requestPairing(pc.service.deviceId));
+      await eventually(() => pc.service.requests.isNotEmpty);
+
+      await pc.service.accept(pc.service.requests.single);
+      await settle();
+
+      expect(pc.service.requests.single.accepted, isTrue);
+      expect(mac.service.hasKey, isFalse);
+      expect(pc.service.hasKey, isFalse);
+
+      mac.service.confirmOutgoing();
+      await eventually(() => mac.service.hasKey && pc.service.hasKey);
+      expect(mac.store.saved!.key, pc.store.saved!.key);
+    });
+
+    test('confirming first and accepting second works as well', () async {
+      await mac.service.setEnabled(true);
+      await pc.service.setEnabled(true);
+      network.announce();
+      await eventually(() => mac.service.nearby.isNotEmpty);
+      unawaited(mac.service.requestPairing(pc.service.deviceId));
+      await eventually(
+        () =>
+            pc.service.requests.isNotEmpty &&
+            mac.service.outgoing?.code != null,
+      );
+      mac.service.confirmOutgoing();
+      await settle();
+      expect(mac.service.hasKey, isFalse);
+
+      await pc.service.accept(pc.service.requests.single);
+      await eventually(() => mac.service.hasKey && pc.service.hasKey);
+      expect(mac.store.saved!.key, pc.store.saved!.key);
+    });
+
+    test('an impostor is given no key, and cannot hand one over', () async {
+      await pair(mac, phone);
+      final keyBefore = mac.store.saved!.key;
+      // Something that answers in the name of a new device.
+      final listener = await network.transport('10.0.0.66').listen();
+      final seen = <Map<String, Object?>>[];
+      final accepted = listener.connections.first.then((connection) async {
+        final channel = await SecureChannel.open(
+          connection,
+          key: SyncKey.pairing,
+          deviceId: '66',
+          deviceName: 'Office PC',
+          initiator: false,
+        );
+        channel.messages.listen(seen.add);
+        await channel.send({
+          'type': 'pair-accept',
+          'key': 'ABCDE-FGHJK-MNPQR-STVWX',
+        });
+      });
+      mac.discovery.hear(
+        PeerAnnouncement(
+          deviceId: '66',
+          name: 'Office PC',
+          address: '10.0.0.66',
+          port: listener.port,
+          tag: '',
+        ),
+      );
+      await eventually(
+        () => mac.service.nearby.any((device) => device.id == '66'),
+      );
+      unawaited(mac.service.requestPairing('66'));
+      await accepted;
+      await eventually(() => seen.isNotEmpty);
+      await settle();
+
+      expect(seen.toString(), isNot(contains(keyBefore!)));
+      expect(mac.store.saved!.key, keyBefore);
+
+      // The codes do not match, so the user cancels.
+      mac.service.cancelOutgoing();
+      await settle();
+      expect(seen.toString(), isNot(contains(keyBefore)));
+      expect(mac.store.saved!.key, keyBefore);
+    });
+
+    test('only a few attempts a minute are let through', () async {
+      await pc.service.setEnabled(true);
+      Future<bool> attempt() async {
+        final self = pc.discovery.self!;
+        final connection = await network
+            .transport('10.0.0.66')
+            .connect(self.address, self.port);
+        try {
+          final channel = await SecureChannel.open(
+            connection,
+            key: SyncKey.pairing,
+            purpose: SecureChannel.pairPurpose,
+            deviceId: '66',
+            deviceName: 'Guesser',
+            initiator: true,
+          );
+          await channel.close();
+          return true;
+        } on HandshakeException {
+          return false;
+        }
+      }
+
+      final results = [for (var i = 0; i < 7; i++) await attempt()];
+      expect(results, [true, true, true, true, true, false, false]);
+
+      now += const Duration(seconds: 61);
+      expect(await attempt(), isTrue);
     });
 
     test('asking a device that is not nearby does nothing', () async {

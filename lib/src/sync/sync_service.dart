@@ -50,7 +50,13 @@ class NearbyDevice {
 
 /// Another device asking to sync with this one, waiting for an answer.
 class PairRequest {
-  PairRequest._(this.id, this.name, this.code, this._theirKey, this._channel);
+  PairRequest._(
+    this.id,
+    this.name,
+    this.code,
+    this._theyHaveKey,
+    this._channel,
+  );
 
   /// The asking device's id and name.
   final String id;
@@ -60,8 +66,16 @@ class PairRequest {
   /// request really comes from that device and nobody is in between.
   final String code;
 
-  final SyncKey? _theirKey;
+  /// Whether it has been accepted here and now waits for the code to be
+  /// confirmed on the asking device.
+  bool get accepted => _accepted;
+  bool _accepted = false;
+
+  final bool _theyHaveKey;
   final SecureChannel _channel;
+
+  /// The key this device chose, once accepted; null leaves it to the other.
+  SyncKey? _chosenKey;
 }
 
 /// Where this device's own request to another one stands.
@@ -74,6 +88,7 @@ class OutgoingRequest {
     required this.name,
     required this.state,
     this.code,
+    this.confirmed = false,
   });
 
   final String id;
@@ -82,6 +97,9 @@ class OutgoingRequest {
 
   /// The verification code, once connected to the other device.
   final String? code;
+
+  /// Whether the user has said, on this device, that the codes match.
+  final bool confirmed;
 }
 
 /// Text that was copied on another device.
@@ -273,6 +291,13 @@ class SyncService extends ChangeNotifier {
   String? _error;
   OutgoingRequest? _outgoing;
   SecureChannel? _outgoingChannel;
+  Completer<void>? _outgoingConfirmed;
+  final List<Duration> _pairAttempts = [];
+
+  /// How many devices may try to pair with this one within
+  /// [pairAttemptWindow].
+  static const maxPairAttempts = 5;
+  static const pairAttemptWindow = Duration(minutes: 1);
   Future<void> _configuring = Future.value();
 
   /// Called when another device asks to sync, so the app can bring the
@@ -409,11 +434,27 @@ class SyncService extends ChangeNotifier {
           code: channel.verificationCode,
         ),
       );
-      unawaited(channel.send({'type': 'pair-request', 'key': _key?.canonical}));
+      // Only whether there is a key. The key itself is not sent, and one from
+      // the other side is not used, until the user has compared the codes.
+      final confirmed = _outgoingConfirmed = Completer<void>();
+      unawaited(channel.send({'type': 'pair-request', 'hasKey': _key != null}));
       final answer = await channel.messages.first.timeout(pairingTimeout);
-      final offered = answer['key'];
-      final key = offered is String ? SyncKey.tryParse(offered) : null;
-      if (answer['type'] == 'pair-accept' && key != null) {
+      if (answer['type'] == 'pair-accept') {
+        await Future.any([
+          confirmed.future,
+          channel.done.then((_) => throw StateError('the other side left')),
+        ]).timeout(pairingTimeout);
+        final offered = answer['key'];
+        final theirs = offered is String ? SyncKey.tryParse(offered) : null;
+        final key = theirs ?? _key;
+        if (key == null) throw StateError('no key was offered');
+        await channel.send({
+          'type': 'pair-confirm',
+          if (theirs == null) 'key': key.canonical,
+        });
+        // Let it leave before the connection goes.
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        if (_outgoing?.id != deviceId) return;
         _setOutgoing(
           OutgoingRequest(
             id: deviceId,
@@ -433,6 +474,29 @@ class SyncService extends ChangeNotifier {
     }
   }
 
+  /// The user has compared the codes and they match. Pairing goes ahead once
+  /// the other device has accepted as well.
+  void confirmOutgoing() {
+    final current = _outgoing;
+    if (current == null ||
+        current.state != OutgoingState.waiting ||
+        current.code == null ||
+        current.confirmed) {
+      return;
+    }
+    _setOutgoing(
+      OutgoingRequest(
+        id: current.id,
+        name: current.name,
+        state: current.state,
+        code: current.code,
+        confirmed: true,
+      ),
+    );
+    final confirmed = _outgoingConfirmed;
+    if (confirmed != null && !confirmed.isCompleted) confirmed.complete();
+  }
+
   /// Takes back this device's own request, or clears its result.
   void cancelOutgoing() {
     final channel = _outgoingChannel;
@@ -443,20 +507,19 @@ class SyncService extends ChangeNotifier {
 
   /// Lets the asking device in. It joins this device's group; if this
   /// device was in none, the two form one (around the asking device's group
-  /// if it had one).
+  /// if it had one). It takes effect once the code has been confirmed on the
+  /// asking device too.
   Future<void> accept(PairRequest request) async {
-    if (!_requests.remove(request)) return;
-    final key = _key ?? request._theirKey ?? SyncKey.generate(_random);
-    await request._channel.send({'type': 'pair-accept', 'key': key.canonical});
-    // Give the answer a moment to leave before the connection goes.
-    unawaited(
-      Future<void>.delayed(
-        const Duration(milliseconds: 300),
-        request._channel.close,
-      ),
-    );
+    if (!_requests.contains(request) || request._accepted) return;
+    request
+      .._accepted = true
+      .._chosenKey =
+          _key ?? (request._theyHaveKey ? null : SyncKey.generate(_random));
     notifyListeners();
-    if (key != _key) await _setKey(key);
+    await request._channel.send({
+      'type': 'pair-accept',
+      'key': request._chosenKey?.canonical,
+    });
   }
 
   /// Turns the asking device away.
@@ -636,8 +699,24 @@ class SyncService extends ChangeNotifier {
     super.dispose();
   }
 
-  SyncKey? _keyFor(String purpose) =>
-      purpose == SecureChannel.pairPurpose ? SyncKey.pairing : _key;
+  SyncKey? _keyFor(String purpose) => switch (purpose) {
+    SecureChannel.pairPurpose => SyncKey.pairing,
+    SecureChannel.syncPurpose => _key,
+    _ => null,
+  };
+
+  // For connections from outside. Each attempt to pair is a fresh guess at a
+  // six-digit code and can be dropped before anything shows here, so only a
+  // few are let through at a time.
+  SyncKey? _keyForIncoming(String purpose) {
+    if (purpose == SecureChannel.pairPurpose) {
+      final now = _clock();
+      _pairAttempts.removeWhere((at) => now - at > pairAttemptWindow);
+      if (_pairAttempts.length >= maxPairAttempts) return null;
+      _pairAttempts.add(now);
+    }
+    return _keyFor(purpose);
+  }
 
   void _setOutgoing(OutgoingRequest? request) {
     _outgoing = request;
@@ -808,7 +887,7 @@ class SyncService extends ChangeNotifier {
   }) {
     return SecureChannel.open(
       connection,
-      keyFor: _keyFor,
+      keyFor: initiator ? _keyFor : _keyForIncoming,
       deviceId: deviceId,
       deviceName: deviceName,
       initiator: initiator,
@@ -821,13 +900,26 @@ class SyncService extends ChangeNotifier {
     PairRequest? request;
     try {
       await for (final message in channel.messages.timeout(pairingTimeout)) {
+        if (message['type'] == 'pair-confirm') {
+          if (request == null || !request._accepted) continue;
+          final offered = message['key'];
+          final key =
+              request._chosenKey ??
+              (offered is String ? SyncKey.tryParse(offered) : null);
+          if (key == null || !_requests.remove(request)) break;
+          notifyListeners();
+          if (key != _key) {
+            // Not awaited: it restarts sync, which closes this connection.
+            unawaited(_setKey(key));
+          }
+          break;
+        }
         if (message['type'] != 'pair-request' || request != null) continue;
-        final offered = message['key'];
         request = PairRequest._(
           channel.peerId,
           channel.peerName,
           channel.verificationCode,
-          offered is String ? SyncKey.tryParse(offered) : null,
+          message['hasKey'] == true,
           channel,
         );
         // A second request from the same device replaces the first.

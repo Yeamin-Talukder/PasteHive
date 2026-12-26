@@ -47,6 +47,13 @@ class HandshakeException implements Exception {
 ///    The first encrypted message carries the device's name; if it cannot be
 ///    decrypted, the other side has a different sync key.
 ///
+/// Pairing ([pairPurpose]) happens before there is a shared key, so there it
+/// is the [verificationCode], compared by the user, that rules out someone in
+/// the middle. Six digits could be matched by trying many public keys, so the
+/// side that connects first sends only a hash of its key and nonce, and
+/// reveals them after it has the other side's. Neither side can then pick its
+/// key knowing the other's, and every attempt is a one-in-a-million guess.
+///
 /// Because the sync key goes into the key derivation, someone on the network
 /// without it can neither read nor join, even if they sit between the two
 /// devices. Because the X25519 keys are thrown away afterwards, traffic that
@@ -79,6 +86,7 @@ class SecureChannel {
   final _DirectionKey _receive;
   final _messages = StreamController<Map<String, Object?>>();
   Future<void> _lastSend = Future.value();
+  final _done = Completer<void>();
   bool _closed = false;
 
   final String peerId;
@@ -97,11 +105,16 @@ class SecureChannel {
   final String verificationCode;
 
   static const syncPurpose = 'sync';
-  static const pairPurpose = 'pair';
+
+  // 'pair' was the first version, without the commitment. It is refused.
+  static const pairPurpose = 'pair2';
 
   /// Decrypted messages from the other device. Closes when the connection
   /// ends; a message that fails authentication ends it with an error.
   Stream<Map<String, Object?>> get messages => _messages.stream;
+
+  /// Completes when the connection has ended.
+  Future<void> get done => _done.future;
 
   static Future<SecureChannel> open(
     ByteConnection connection, {
@@ -153,6 +166,7 @@ class SecureChannel {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    _done.complete();
     await _connection.close();
     await _frames.cancel();
     // Not awaited: with nobody listening, the close would never complete.
@@ -190,26 +204,27 @@ class SecureChannel {
     final x25519 = X25519();
     final ephemeral = await x25519.newKeyPair();
     final ephemeralPublic = await ephemeral.extractPublicKey();
+    final myShare = {
+      'nonce': base64Encode([for (var i = 0; i < 32; i++) random.nextInt(256)]),
+      'eph': base64Encode(ephemeralPublic.bytes),
+    };
+    final myReveal = utf8.encode(jsonEncode(myShare));
+    final committing = initiator && purpose == pairPurpose;
     final myHello = utf8.encode(
       jsonEncode({
         'v': _version,
         'id': deviceId,
-        'nonce': base64Encode([
-          for (var i = 0; i < 32; i++) random.nextInt(256),
-        ]),
-        'eph': base64Encode(ephemeralPublic.bytes),
+        if (committing)
+          'commit': base64Encode((await Sha256().hash(myReveal)).bytes)
+        else
+          ...myShare,
         if (initiator) 'purpose': purpose,
       }),
     );
-    connection.add(encodeFrame(myHello));
+    // The side that answers speaks second, once it knows what is wanted.
+    if (initiator) connection.add(encodeFrame(myHello));
 
-    if (!await frames.moveNext()) {
-      throw const HandshakeException(
-        HandshakeFailure.protocol,
-        'closed before hello',
-      );
-    }
-    final theirHello = Uint8List.fromList(frames.current);
+    final theirHello = await _nextFrame(frames, 'closed before hello');
     final hello = jsonDecode(utf8.decode(theirHello));
     if (hello is! Map<String, Object?> || hello['v'] != _version) {
       throw const HandshakeException(
@@ -218,26 +233,16 @@ class SecureChannel {
       );
     }
     final peerId = hello['id'];
-    final peerNonce = hello['nonce'];
-    final peerEphemeral = hello['eph'];
-    if (peerId is! String ||
-        peerId.isEmpty ||
-        peerNonce is! String ||
-        peerEphemeral is! String) {
+    if (peerId is! String || peerId.isEmpty) {
       throw const HandshakeException(
         HandshakeFailure.protocol,
         'malformed hello',
       );
     }
     if (peerId == deviceId) {
+      // Answered all the same, so that both ends learn what happened.
+      if (!initiator) connection.add(encodeFrame(myHello));
       throw const HandshakeException(HandshakeFailure.self);
-    }
-    final peerPublic = base64Decode(peerEphemeral);
-    if (peerPublic.length != 32 || base64Decode(peerNonce).length != 32) {
-      throw const HandshakeException(
-        HandshakeFailure.protocol,
-        'malformed hello',
-      );
     }
 
     final peerPurpose = hello['purpose'];
@@ -246,8 +251,43 @@ class SecureChannel {
         : (peerPurpose is String ? peerPurpose : syncPurpose);
     final key = keyFor(agreedPurpose);
     if (key == null) {
-      // Asked to sync by a device this one shares no key with.
+      // Asked to sync by a device this one shares no key with, or to pair in
+      // a way (or as often as) it does not allow.
       throw const HandshakeException(HandshakeFailure.wrongKey);
+    }
+
+    if (!initiator) connection.add(encodeFrame(myHello));
+    Uint8List? reveal;
+    Map<String, Object?> peerShare = hello;
+    if (committing) {
+      reveal = myReveal;
+      connection.add(encodeFrame(myReveal));
+    } else if (!initiator && agreedPurpose == pairPurpose) {
+      reveal = await _nextFrame(frames, 'closed before reveal');
+      final commitment = base64Encode((await Sha256().hash(reveal)).bytes);
+      final revealed = jsonDecode(utf8.decode(reveal));
+      if (hello['commit'] != commitment || revealed is! Map<String, Object?>) {
+        throw const HandshakeException(
+          HandshakeFailure.protocol,
+          'reveal does not match its commitment',
+        );
+      }
+      peerShare = revealed;
+    }
+    final peerNonce = peerShare['nonce'];
+    final peerEphemeral = peerShare['eph'];
+    if (peerNonce is! String || peerEphemeral is! String) {
+      throw const HandshakeException(
+        HandshakeFailure.protocol,
+        'malformed hello',
+      );
+    }
+    final peerPublic = base64Decode(peerEphemeral);
+    if (peerPublic.length != 32 || base64Decode(peerNonce).length != 32) {
+      throw const HandshakeException(
+        HandshakeFailure.protocol,
+        'malformed hello',
+      );
     }
 
     final shared = await x25519.sharedSecretKey(
@@ -258,6 +298,7 @@ class SecureChannel {
     final transcript = BytesBuilder()
       ..add(encodeFrame(initiator ? myHello : theirHello))
       ..add(encodeFrame(initiator ? theirHello : myHello));
+    if (reveal != null) transcript.add(encodeFrame(reveal));
     final salt = await Sha256().hash(transcript.takeBytes());
     final derived = await Hkdf(hmac: Hmac.sha256(), outputLength: 68).deriveKey(
       secretKey: SecretKey([
@@ -311,6 +352,16 @@ class SecureChannel {
       purpose: agreedPurpose,
       verificationCode: (code % 1000000).toString().padLeft(6, '0'),
     );
+  }
+
+  static Future<Uint8List> _nextFrame(
+    StreamIterator<Uint8List> frames,
+    String otherwise,
+  ) async {
+    if (!await frames.moveNext()) {
+      throw HandshakeException(HandshakeFailure.protocol, otherwise);
+    }
+    return Uint8List.fromList(frames.current);
   }
 
   static Future<void> _abandon(

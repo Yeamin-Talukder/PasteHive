@@ -169,6 +169,12 @@ void main() {
       findsOneWidget,
     );
 
+    await tester.ensureVisible(find.text('Codes Match'));
+    await tester.tap(find.text('Codes Match'));
+    await tester.pump();
+    expect(sync.outgoing!.confirmed, isTrue);
+    expect(find.text('Codes Match'), findsNothing);
+
     await tester.tap(find.text('Cancel'));
     await real(tester, () => eventually(() => other.requests.isEmpty));
     expect(find.textContaining('Waiting for'), findsNothing);
@@ -191,6 +197,10 @@ void main() {
     );
 
     await tester.tap(find.text('Accept'));
+    await tester.pump();
+    expect(find.textContaining('Now confirm the code'), findsOneWidget);
+    expect(find.text('Accept'), findsNothing);
+    other.confirmOutgoing();
     await real(
       tester,
       () => eventually(() {

@@ -177,7 +177,9 @@ class _SyncSettingsViewState extends State<SyncSettingsView> {
             ),
             const SizedBox(height: 4),
             Text(
-              'Accept only if this code is also showing on that device:',
+              request.accepted
+                  ? 'Accepted. Now confirm the code on that device:'
+                  : 'Accept only if this code is also showing on that device:',
               style: TextStyle(fontSize: 11, color: palette.secondaryLabel),
             ),
             const SizedBox(height: 6),
@@ -185,15 +187,17 @@ class _SyncSettingsViewState extends State<SyncSettingsView> {
             const SizedBox(height: 10),
             Row(
               children: [
+                if (!request.accepted) ...[
+                  PanelButton(
+                    label: 'Accept',
+                    palette: palette,
+                    style: PanelButtonStyle.prominent,
+                    onPressed: () => widget.sync.accept(request),
+                  ),
+                  const SizedBox(width: 8),
+                ],
                 PanelButton(
-                  label: 'Accept',
-                  palette: palette,
-                  style: PanelButtonStyle.prominent,
-                  onPressed: () => widget.sync.accept(request),
-                ),
-                const SizedBox(width: 8),
-                PanelButton(
-                  label: 'Decline',
+                  label: request.accepted ? 'Cancel' : 'Decline',
                   palette: palette,
                   onPressed: () => widget.sync.decline(request),
                 ),
@@ -323,13 +327,16 @@ class _SyncSettingsViewState extends State<SyncSettingsView> {
         'Waiting for “${outgoing.name}” to accept…',
         outgoing.code == null
             ? null
-            : 'Accept on that device if it shows this code:',
+            : outgoing.confirmed
+            ? 'Accept on that device too, if it shows this code:'
+            : 'Is this code also showing on that device?',
       ),
       OutgoingState.accepted => ('“${outgoing.name}” accepted', null),
       OutgoingState.declined => ('“${outgoing.name}” declined', null),
       OutgoingState.failed => (
         'Could not reach “${outgoing.name}”',
-        'Check that it is on, on this network, and has sync switched on.',
+        'Check that it is on, on this network, has sync switched on, and '
+            'runs the same version of PasteHive.',
       ),
     };
     final waiting = outgoing.state == OutgoingState.waiting;
@@ -366,6 +373,18 @@ class _SyncSettingsViewState extends State<SyncSettingsView> {
             if (waiting && outgoing.code != null) ...[
               const SizedBox(height: 6),
               _Code(outgoing.code!, palette: palette),
+              if (!outgoing.confirmed) ...[
+                const SizedBox(height: 10),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: PanelButton(
+                    label: 'Codes Match',
+                    palette: palette,
+                    style: PanelButtonStyle.prominent,
+                    onPressed: widget.sync.confirmOutgoing,
+                  ),
+                ),
+              ],
             ],
           ],
         ),

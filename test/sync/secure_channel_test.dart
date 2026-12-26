@@ -244,6 +244,73 @@ void main() {
     );
   });
 
+  group('pairing', () {
+    Future<SecureChannel> pairing(ByteConnection end, {required bool asks}) =>
+        SecureChannel.open(
+          end,
+          key: SyncKey.pairing,
+          purpose: asks ? SecureChannel.pairPurpose : SecureChannel.syncPurpose,
+          deviceId: asks ? 'mac-id' : 'pc-id',
+          deviceName: asks ? 'Mac' : 'PC',
+          initiator: asks,
+          timeout: const Duration(seconds: 2),
+        );
+
+    test('both ends get the same code', () async {
+      final link = MemoryLink();
+      final [mac, pc] = await Future.wait([
+        pairing(link.a, asks: true),
+        pairing(link.b, asks: false),
+      ]);
+      expect(pc.purpose, SecureChannel.pairPurpose);
+      expect(mac.verificationCode, pc.verificationCode);
+    });
+
+    test('the asking side shows its key only after the other has', () async {
+      final link = MemoryLink();
+      await Future.wait([
+        pairing(link.a, asks: true),
+        pairing(link.b, asks: false),
+      ]);
+      final hellos = [
+        for (final chunk in link.traffic.take(3))
+          jsonDecode(utf8.decode(chunk.sublist(4))) as Map,
+      ];
+      expect(hellos[0], contains('commit'));
+      expect(hellos[0], isNot(contains('eph')));
+      expect(hellos[1], contains('eph'));
+      expect(hellos[2], contains('eph'));
+    });
+
+    test('a key swapped after the commitment is refused', () async {
+      final link = MemoryLink();
+      final pc = pairing(link.b, asks: false);
+      void send(Object message) =>
+          link.a.add(encodeFrame(utf8.encode(jsonEncode(message))));
+      final share = {
+        'nonce': base64Encode(List.filled(32, 1)),
+        'eph': base64Encode(List.filled(32, 9)),
+      };
+      send({
+        'v': 1,
+        'id': 'mac-id',
+        'purpose': SecureChannel.pairPurpose,
+        'commit': base64Encode(List.filled(32, 0)),
+      });
+      send(share);
+      await expectLater(
+        pc,
+        throwsA(
+          isA<HandshakeException>().having(
+            (e) => e.detail,
+            'detail',
+            contains('commitment'),
+          ),
+        ),
+      );
+    });
+  });
+
   test('closing one end ends the other', () async {
     final link = MemoryLink();
     final [mac, pc] = await Future.wait([openMac(link.a), openPc(link.b)]);
