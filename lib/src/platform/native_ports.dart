@@ -319,12 +319,26 @@ class NativePanelWindow implements PanelWindowPort {
       // the clipboard and can be pasted by hand.
       if (!_askedForAccessibility) {
         _askedForAccessibility = true;
+        // Asking puts this app in the list; opening the list as well covers
+        // an app that was turned down before, which macOS does not ask
+        // about again.
+        macos.requestSendKeys();
         await macos.openAccessibilitySettings();
       }
       lastPasteSent = false;
       return false;
     }
-    await Future<void>.delayed(const Duration(milliseconds: 280));
+    // While the panel is still up the keys would go to the panel itself.
+    final waited = Stopwatch()..start();
+    while (_window?.isVisible ?? false) {
+      if (waited.elapsed > const Duration(seconds: 2)) {
+        lastPasteSent = false;
+        return false;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    // The other app needs a moment to get the keyboard back.
+    await Future<void>.delayed(const Duration(milliseconds: 90));
     lastPasteSent = macos.sendPasteKeys();
     return lastPasteSent!;
   }

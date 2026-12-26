@@ -3,6 +3,14 @@ import 'dart:ui' show Color;
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as path;
 
+/// The rules for taking [file] apart: Windows ones for a path that starts
+/// with a drive letter or a network share, whatever system this runs on, and
+/// this system's own for any other.
+path.Context pathStyleOf(String file) =>
+    file.startsWith(RegExp(r'[A-Za-z]:[\\/]|\\\\'))
+    ? path.windows
+    : path.context;
+
 /// What a copied thing is.
 enum EntryKind {
   /// Text that is not one of the more specific kinds below.
@@ -109,7 +117,7 @@ class ClipboardEntry {
       case EntryKind.image:
         return 'Image';
       case EntryKind.files:
-        final first = path.basename(files.first);
+        final first = pathStyleOf(files.first).basename(files.first);
         return switch (files.length) {
           1 => first,
           2 => '$first and 1 more',

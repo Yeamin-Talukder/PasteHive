@@ -6,7 +6,6 @@ import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:path/path.dart' as path;
 
 import '../history/clipboard_entry.dart';
 import '../history/clipboard_history.dart';
@@ -1560,7 +1559,9 @@ String describeEntry(ClipboardEntry entry) {
     case EntryKind.files:
       if (entry.files.length > 1) return '${entry.files.length} items';
       // The folder a single file is in, which tells files of one name apart.
-      final folder = path.basename(path.dirname(entry.files.single));
+      final file = entry.files.single;
+      final style = pathStyleOf(file);
+      final folder = style.basename(style.dirname(file));
       return folder.isEmpty ? 'File' : 'in $folder';
     case EntryKind.text:
       final lines = entry.lineCount;

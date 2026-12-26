@@ -7,6 +7,8 @@ library;
 import 'dart:ffi';
 import 'dart:io';
 
+import 'package:ffi/ffi.dart';
+
 final _services = DynamicLibrary.open(
   '/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices',
 );
@@ -16,6 +18,29 @@ final _coreFoundation = DynamicLibrary.open(
 
 final _isProcessTrusted = _services
     .lookupFunction<Uint8 Function(), int Function()>('AXIsProcessTrusted');
+final _isProcessTrustedWithOptions = _services
+    .lookupFunction<Uint8 Function(Pointer<Void>), int Function(Pointer<Void>)>(
+      'AXIsProcessTrustedWithOptions',
+    );
+final _createDictionary = _coreFoundation
+    .lookupFunction<
+      Pointer<Void> Function(
+        Pointer<Void>,
+        Pointer<Pointer<Void>>,
+        Pointer<Pointer<Void>>,
+        Long,
+        Pointer<Void>,
+        Pointer<Void>,
+      ),
+      Pointer<Void> Function(
+        Pointer<Void>,
+        Pointer<Pointer<Void>>,
+        Pointer<Pointer<Void>>,
+        int,
+        Pointer<Void>,
+        Pointer<Void>,
+      )
+    >('CFDictionaryCreate');
 final _createKeyboardEvent = _services
     .lookupFunction<
       Pointer<Void> Function(Pointer<Void>, Uint16, Bool),
@@ -40,6 +65,38 @@ final _release = _coreFoundation
 /// Privacy & Security > Accessibility. Without it macOS drops the key events
 /// [sendPasteKeys] sends.
 bool canSendKeys() => _isProcessTrusted() != 0;
+
+/// Checks as [canSendKeys] does and, when the answer is no and [prompt] is
+/// true, has macOS ask the user. Asking is also what puts this app in the
+/// Accessibility list, so that there is a switch to turn on.
+bool requestSendKeys({bool prompt = true}) {
+  final key = calloc<Pointer<Void>>();
+  final value = calloc<Pointer<Void>>();
+  try {
+    key.value = _services
+        .lookup<Pointer<Void>>('kAXTrustedCheckOptionPrompt')
+        .value;
+    value.value = _coreFoundation
+        .lookup<Pointer<Void>>(prompt ? 'kCFBooleanTrue' : 'kCFBooleanFalse')
+        .value;
+    final options = _createDictionary(
+      nullptr,
+      key,
+      value,
+      1,
+      _coreFoundation.lookup<Void>('kCFTypeDictionaryKeyCallBacks').cast(),
+      _coreFoundation.lookup<Void>('kCFTypeDictionaryValueCallBacks').cast(),
+    );
+    if (options == nullptr) return canSendKeys();
+    final trusted = _isProcessTrustedWithOptions(options) != 0;
+    _release(options);
+    return trusted;
+  } finally {
+    calloc
+      ..free(key)
+      ..free(value);
+  }
+}
 
 /// Opens System Settings at the Accessibility list, where the user can
 /// allow this app.
