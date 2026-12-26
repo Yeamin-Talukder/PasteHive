@@ -15,6 +15,8 @@ import '../shell/panel_controller.dart';
 import '../sync/sync_service.dart';
 import 'clipboard_panel.dart';
 import 'glass_shell.dart';
+import '../snippets/snippets.dart';
+import 'snippets_view.dart';
 import 'sync_settings_view.dart';
 
 /// Makes the picture of the screen behind the panel into frosted glass.
@@ -41,6 +43,8 @@ class PanelScene extends StatefulWidget {
     required this.history,
     required this.onCopy,
     this.onCopyPlain,
+    this.onCopyText,
+    this.snippets,
     this.onCopyTogether,
     this.onCopyOneByOne,
     this.waiting,
@@ -61,6 +65,7 @@ class PanelScene extends StatefulWidget {
 
   /// See [ClipboardPanel] for these.
   final ValueChanged<ClipboardEntry>? onCopyPlain;
+  final ValueChanged<String>? onCopyText;
   final ValueChanged<List<ClipboardEntry>>? onCopyTogether;
   final bool Function(List<ClipboardEntry>)? onCopyOneByOne;
   final ValueListenable<int>? waiting;
@@ -80,6 +85,10 @@ class PanelScene extends StatefulWidget {
 
   /// Opens a web address in the browser.
   final ValueChanged<String>? onOpenLink;
+
+  /// Texts saved for using again; null leaves the Snippets view out. Needs
+  /// [onCopyText].
+  final SnippetLibrary? snippets;
 
   /// The Settings view; null leaves it, and the button for it, out.
   final PageBuilder? buildSettings;
@@ -118,6 +127,9 @@ class _PanelSceneState extends State<PanelScene>
   ui.Image? _backdrop;
   BackdropCapture? _preparedFrom;
   int _visit = 0;
+
+  /// The text the Snippets view opens a new snippet with, if any.
+  String? _newSnippet;
 
   /// Whether this app draws the panel's glass (as opposed to the system).
   bool get _drawsChrome => widget.controller.chromeInsets != EdgeInsets.zero;
@@ -306,11 +318,28 @@ class _PanelSceneState extends State<PanelScene>
               () => page.value = PanelPage.history,
             ),
           ),
+          PanelPage.snippets when _hasSnippets => SnippetsView(
+            key: const ValueKey(PanelPage.snippets),
+            library: widget.snippets!,
+            hasMaterial: _hasMaterial,
+            newText: _newSnippet,
+            onPick: widget.onCopyText!,
+            onDone: () => page.value = PanelPage.history,
+          ),
           // Not available here; the list has no button for it either.
-          PanelPage.about || PanelPage.settings => const SizedBox.shrink(),
+          PanelPage.about ||
+          PanelPage.settings ||
+          PanelPage.snippets => const SizedBox.shrink(),
         },
       ),
     );
+  }
+
+  bool get _hasSnippets => widget.snippets != null && widget.onCopyText != null;
+
+  void _openSnippets([String? newText]) {
+    _newSnippet = newText;
+    widget.page!.value = PanelPage.snippets;
   }
 
   Widget _buildList(SyncSummary? summary, VoidCallback? onOpenSync) {
@@ -324,6 +353,9 @@ class _PanelSceneState extends State<PanelScene>
       onCopy: widget.onCopy,
       onDismiss: widget.controller.dismiss,
       onCopyPlain: widget.onCopyPlain,
+      onCopyText: widget.onCopyText,
+      onSaveSnippet: page == null || !_hasSnippets ? null : _openSnippets,
+      onOpenSnippets: page == null || !_hasSnippets ? null : _openSnippets,
       onCopyTogether: widget.onCopyTogether,
       onCopyOneByOne: widget.onCopyOneByOne,
       waiting: widget.waiting?.value ?? 0,

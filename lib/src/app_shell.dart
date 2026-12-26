@@ -11,11 +11,12 @@ import 'history/image_vault.dart';
 import 'platform/ports.dart';
 import 'settings/app_settings.dart';
 import 'shell/panel_controller.dart';
+import 'snippets/snippets.dart';
 import 'sync/sync_service.dart';
 import 'update/update_service.dart';
 
 /// Which of the panel's views is showing.
-enum PanelPage { history, sync, about, settings }
+enum PanelPage { history, sync, about, settings, snippets }
 
 /// The part of the app that keeps working while no window is on screen: it
 /// records what is copied, carries it to and from the other devices, owns the
@@ -90,6 +91,9 @@ class AppShell {
   /// Looks for and installs newer versions; null where the app has no way
   /// of knowing its own version, as in most tests.
   UpdateService? updates;
+
+  /// Texts saved for using again; null where the app has none.
+  SnippetLibrary? snippets;
 
   /// Whether the saved history is encrypted; for the settings to say.
   bool historyEncrypted = false;
@@ -476,6 +480,7 @@ class AppShell {
     await sync.shutdown();
     panel.stop();
     await history.flush();
+    await snippets?.flush();
     await removeUnusedImages();
     _tray.dispose();
     await _onQuit();

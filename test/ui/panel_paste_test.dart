@@ -1,3 +1,5 @@
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -5,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pastehive/src/history/clipboard_entry.dart';
 import 'package:pastehive/src/history/clipboard_history.dart';
 import 'package:pastehive/src/ui/clipboard_panel.dart';
+import 'package:pastehive/src/ui/qr_view.dart';
 
 import '../fakes.dart';
 
@@ -35,6 +38,9 @@ void main() {
           hasMaterial: false,
           onCopy: (entry) => log.add('copy ${entry.text}'),
           onCopyPlain: (entry) => log.add('plain ${entry.text}'),
+          onCopyText: (text) => log.add('text $text'),
+          onSaveSnippet: (text) => log.add('snippet $text'),
+          onOpenSnippets: () => log.add('snippets'),
           onCopyTogether: (entries) => log.add('together ${texts(entries)}'),
           onCopyOneByOne: (entries) {
             log.add('one by one ${texts(entries)}');
@@ -58,6 +64,13 @@ void main() {
     await tester.sendKeyDownEvent(modifier);
     await tester.sendKeyEvent(key);
     await tester.sendKeyUpEvent(modifier);
+    await tester.pump(const Duration(seconds: 1));
+  }
+
+  Future<void> openPreview(WidgetTester tester) async {
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    // One frame to start sliding in, one to have arrived.
+    await tester.pump();
     await tester.pump(const Duration(seconds: 1));
   }
 
@@ -100,8 +113,7 @@ void main() {
       formatting: const TextFormatting(html: '<i>formatted</i>'),
     );
     await pump(tester);
-    await tester.sendKeyEvent(LogicalKeyboardKey.space);
-    await tester.pump(const Duration(seconds: 1));
+    await openPreview(tester);
     await tester.tap(find.text('Copy Without Formatting'));
     expect(log, ['plain formatted']);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
@@ -169,4 +181,78 @@ void main() {
     expect(log, ['stop']);
     expect(find.byIcon(CupertinoIcons.search), findsOneWidget);
   });
+
+  testWidgets('a text can be changed before it is copied', (tester) async {
+    await pump(tester);
+    await openPreview(tester);
+    await tester.tap(find.text('Change Text'));
+    await tester.pump();
+    // Only what makes a difference is offered.
+    expect(find.text('lowercase'), findsNothing);
+    expect(find.text('Tidy JSON'), findsNothing);
+    await tester.tap(find.text('UPPERCASE'));
+    await tester.pump();
+    expect(find.text('ALPHA'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(log, ['text ALPHA'], reason: 'Enter');
+    await tester.tap(find.text('Copy'));
+    expect(log, ['text ALPHA', 'text ALPHA'], reason: 'the button');
+    expect(history.entries.first.text, 'alpha');
+
+    await tester.tap(find.text('Undo Changes'));
+    await tester.pump();
+    await tester.tap(find.text('Copy'));
+    expect(log.last, 'copy alpha');
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('a change does not stick to the next entry', (tester) async {
+    await pump(tester);
+    await openPreview(tester);
+    await tester.tap(find.text('Change Text'));
+    await tester.pump();
+    await tester.tap(find.text('UPPERCASE'));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(log, ['copy bravo']);
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('shows a text as a QR code', (tester) async {
+    await pump(tester);
+    await openPreview(tester);
+    await tester.tap(find.text('QR Code'));
+    await tester.pump();
+    expect(find.byType(QrView), findsOneWidget);
+    expect(find.bySemanticsLabel('QR code of the text'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('saves an entry as a snippet, and opens the snippets', (
+    tester,
+  ) async {
+    await pump(tester);
+    await chord(tester, control, LogicalKeyboardKey.keyS);
+    await chord(tester, control, LogicalKeyboardKey.keyO);
+    await tester.tap(find.bySemanticsLabel('Snippets'));
+    expect(log, ['snippet alpha', 'snippets', 'snippets']);
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('the keys still work after a click, as on a computer', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.tap(
+      find.bySemanticsLabel('Preview').first,
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(log, ['copy bravo']);
+    await tester.pump(const Duration(seconds: 1));
+  }, variant: TargetPlatformVariant.desktop());
 }

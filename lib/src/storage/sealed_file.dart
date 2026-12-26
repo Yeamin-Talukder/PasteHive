@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:cryptography/cryptography.dart';
 
 import 'key_keeper.dart';
+import 'text_file.dart';
 
 /// Thrown when an encrypted file does not open with the key at hand.
 class SealException implements Exception {
@@ -22,7 +23,7 @@ class SealException implements Exception {
 /// On disk: a four-byte mark, a random nonce, the encrypted text, and the
 /// authentication tag. Written to a sibling file first and then renamed over
 /// the old one, so a crash cannot leave half a file.
-class SealedFile {
+class SealedFile implements TextFile {
   SealedFile(this.file, Uint8List key) : _key = SecretKey(key);
 
   static final _cipher = Chacha20.poly1305Aead();
@@ -30,11 +31,14 @@ class SealedFile {
   static const _nonceLength = 12;
   static const _macLength = 16;
 
+  @override
   final File file;
   final SecretKey _key;
 
+  @override
   Future<bool> exists() => file.exists();
 
+  @override
   Future<String> read() async {
     final bytes = await file.readAsBytes();
     final start = _mark.length + _nonceLength;
@@ -60,6 +64,7 @@ class SealedFile {
     }
   }
 
+  @override
   Future<void> write(String text) async {
     final random = Random.secure();
     final box = await _cipher.encrypt(

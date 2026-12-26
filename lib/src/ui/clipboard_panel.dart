@@ -11,8 +11,10 @@ import '../history/clipboard_entry.dart';
 import '../history/clipboard_history.dart';
 import '../settings/accelerator.dart';
 import '../settings/app_settings.dart';
+import '../text/text_actions.dart';
 import 'panel_palette.dart';
 import 'panel_surface.dart';
+import 'qr_view.dart';
 
 /// The contents of the clipboard panel: a search field and filters over the
 /// list of things copied, grouped by when they were copied.
@@ -31,6 +33,9 @@ class ClipboardPanel extends StatefulWidget {
     required this.onCopy,
     required this.onDismiss,
     this.onCopyPlain,
+    this.onCopyText,
+    this.onSaveSnippet,
+    this.onOpenSnippets,
     this.onCopyTogether,
     this.onCopyOneByOne,
     this.waiting = 0,
@@ -64,6 +69,15 @@ class ClipboardPanel extends StatefulWidget {
   /// Copies an entry without its formatting; null where that makes no
   /// difference.
   final ValueChanged<ClipboardEntry>? onCopyPlain;
+
+  /// Copies a text that is not an entry: a changed copy of one. Null leaves
+  /// out the changes a preview offers.
+  final ValueChanged<String>? onCopyText;
+
+  /// Saves a text as a snippet, and opens the snippets; null leaves them
+  /// out.
+  final ValueChanged<String>? onSaveSnippet;
+  final VoidCallback? onOpenSnippets;
 
   /// Copies several entries as one. Null leaves marking entries out.
   final ValueChanged<List<ClipboardEntry>>? onCopyTogether;
@@ -133,6 +147,11 @@ class _ClipboardPanelState extends State<ClipboardPanel> {
   EntryFilter _filter = EntryFilter.all;
   bool _previewing = false;
 
+  /// The previewed text as changed so far, or null while it is as it was
+  /// copied, and the entry it belongs to.
+  String? _draft;
+  String? _draftOf;
+
   /// The entry just copied, so its row can show a check mark on the way out.
   String? _copiedId;
 
@@ -168,6 +187,7 @@ class _ClipboardPanelState extends State<ClipboardPanel> {
       _filter = EntryFilter.all;
       _previewing = false;
       _copiedId = null;
+      _draft = null;
       _marked.clear();
       _oneByOneFailed = false;
       _commandHeld = false;
@@ -234,6 +254,17 @@ class _ClipboardPanelState extends State<ClipboardPanel> {
     } else if (command && key == LogicalKeyboardKey.keyP) {
       final entry = _selectedEntry;
       if (entry != null) widget.history.togglePin(entry.id);
+    } else if (command &&
+        key == LogicalKeyboardKey.keyS &&
+        widget.onSaveSnippet != null) {
+      final entry = _selectedEntry;
+      if (entry != null && _isText(entry)) {
+        widget.onSaveSnippet!(_draftFor(entry) ?? entry.text);
+      }
+    } else if (command &&
+        key == LogicalKeyboardKey.keyO &&
+        widget.onOpenSnippets != null) {
+      widget.onOpenSnippets!();
     } else if (command && key == LogicalKeyboardKey.keyZ && _deleted != null) {
       _undoDelete();
     } else {
@@ -246,7 +277,10 @@ class _ClipboardPanelState extends State<ClipboardPanel> {
   /// search, then the filter, and only then closes the panel.
   void _stepBack() {
     if (_previewing) {
-      setState(() => _previewing = false);
+      setState(() {
+        _previewing = false;
+        _draft = null;
+      });
     } else if (_markedEntries.isNotEmpty) {
       _clearMarks();
     } else if (_search.text.isNotEmpty) {
@@ -325,13 +359,24 @@ class _ClipboardPanelState extends State<ClipboardPanel> {
 
   void _togglePreview() {
     if (_selectedEntry == null) return;
-    setState(() => _previewing = !_previewing);
+    setState(() {
+      _previewing = !_previewing;
+      _draft = null;
+    });
   }
 
   void _copy(ClipboardEntry entry, {bool plain = false}) {
+    final draft = _draftFor(entry);
+    if (_previewing && draft != null) {
+      widget.onCopyText?.call(draft);
+      return;
+    }
     setState(() => _copiedId = entry.id);
     (plain ? widget.onCopyPlain ?? widget.onCopy : widget.onCopy)(entry);
   }
+
+  String? _draftFor(ClipboardEntry entry) =>
+      _draftOf == entry.id ? _draft : null;
 
   /// The marked entries that are still there, in the order they were marked.
   List<ClipboardEntry> get _markedEntries {
@@ -367,6 +412,9 @@ class _ClipboardPanelState extends State<ClipboardPanel> {
     final started = widget.onCopyOneByOne?.call(_markedEntries) ?? false;
     if (!started) setState(() => _oneByOneFailed = true);
   }
+
+  static bool _isText(ClipboardEntry entry) =>
+      entry.kind != EntryKind.image && entry.kind != EntryKind.files;
 
   static bool _canJoin(List<ClipboardEntry> entries) =>
       entries.every((entry) => entry.kind != EntryKind.image);
@@ -447,6 +495,14 @@ class _ClipboardPanelState extends State<ClipboardPanel> {
                         now: now,
                         onClose: () => setState(() => _previewing = false),
                         onCopy: _copy,
+                        draft: previewed == null ? null : _draftFor(previewed),
+                        onDraft: widget.onCopyText == null
+                            ? null
+                            : (entry, draft) => setState(() {
+                                _draftOf = entry.id;
+                                _draft = draft == entry.text ? null : draft;
+                              }),
+                        onSaveSnippet: widget.onSaveSnippet,
                         onCopyPlain: widget.onCopyPlain == null
                             ? null
                             : (entry) => _copy(entry, plain: true),
@@ -495,6 +551,7 @@ class _ClipboardPanelState extends State<ClipboardPanel> {
                 onOpenSync: widget.onOpenSync,
                 onOpenAbout: widget.onOpenAbout,
                 onOpenSettings: widget.onOpenSettings,
+                onOpenSnippets: widget.onOpenSnippets,
                 updateAvailable: widget.updateAvailable,
                 selectVerb: widget.pastesOnSelect ? 'Paste' : 'Copy',
                 showKeyHints: !widget.touch,
@@ -690,6 +747,9 @@ class _SearchField extends StatelessWidget {
                     controller: controller,
                     focusNode: focusNode,
                     autofocus: true,
+                    // It keeps the keyboard when something else is clicked:
+                    // the list is driven from it.
+                    onTapOutside: (_) {},
                     style: TextStyle(
                       fontSize: 13,
                       height: 1.25,
@@ -1309,6 +1369,9 @@ class _PreviewLayer extends StatelessWidget {
     required this.onClose,
     required this.onCopy,
     required this.onCopyPlain,
+    required this.draft,
+    required this.onDraft,
+    required this.onSaveSnippet,
     required this.onTogglePin,
     required this.onDelete,
   });
@@ -1320,6 +1383,11 @@ class _PreviewLayer extends StatelessWidget {
   final VoidCallback onClose;
   final ValueChanged<ClipboardEntry> onCopy;
   final ValueChanged<ClipboardEntry>? onCopyPlain;
+
+  /// The entry's text as changed so far; null when it is not.
+  final String? draft;
+  final void Function(ClipboardEntry entry, String draft)? onDraft;
+  final ValueChanged<String>? onSaveSnippet;
   final ValueChanged<ClipboardEntry> onTogglePin;
   final ValueChanged<ClipboardEntry> onDelete;
 
@@ -1377,6 +1445,11 @@ class _PreviewLayer extends StatelessWidget {
                     onCopyPlain: onCopyPlain == null
                         ? null
                         : () => onCopyPlain!(entry),
+                    draft: draft,
+                    onDraft: onDraft == null
+                        ? null
+                        : (text) => onDraft!(entry, text),
+                    onSaveSnippet: onSaveSnippet,
                     onTogglePin: () => onTogglePin(entry),
                     onDelete: () => onDelete(entry),
                   ),
@@ -1387,7 +1460,7 @@ class _PreviewLayer extends StatelessWidget {
   }
 }
 
-class _PreviewSheet extends StatelessWidget {
+class _PreviewSheet extends StatefulWidget {
   const _PreviewSheet({
     super.key,
     required this.entry,
@@ -1396,6 +1469,9 @@ class _PreviewSheet extends StatelessWidget {
     required this.onClose,
     required this.onCopy,
     required this.onCopyPlain,
+    required this.draft,
+    required this.onDraft,
+    required this.onSaveSnippet,
     required this.onTogglePin,
     required this.onDelete,
   });
@@ -1406,12 +1482,44 @@ class _PreviewSheet extends StatelessWidget {
   final VoidCallback onClose;
   final VoidCallback onCopy;
   final VoidCallback? onCopyPlain;
+
+  /// The text as changed so far; null when it is as it was copied.
+  final String? draft;
+
+  /// Takes a new version of the text; null leaves the changes out.
+  final ValueChanged<String>? onDraft;
+  final ValueChanged<String>? onSaveSnippet;
   final VoidCallback onTogglePin;
   final VoidCallback onDelete;
 
   @override
+  State<_PreviewSheet> createState() => _PreviewSheetState();
+}
+
+class _PreviewSheetState extends State<_PreviewSheet> {
+  /// Whether the changes on offer are showing.
+  bool _changing = false;
+
+  /// Whether the text is shown as a QR code.
+  bool _showsCode = false;
+
+  @override
+  void didUpdateWidget(_PreviewSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.entry.id != widget.entry.id) {
+      _changing = false;
+      _showsCode = false;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final entry = widget.entry;
+    final palette = widget.palette;
     final source = entry.source;
+    final isText =
+        entry.kind != EntryKind.image && entry.kind != EntryKind.files;
+    final text = widget.draft ?? entry.text;
     return Semantics(
       scopesRoute: true,
       explicitChildNodes: true,
@@ -1441,7 +1549,7 @@ class _PreviewSheet extends StatelessWidget {
                       ),
                       Text(
                         [
-                          'Copied ${relativeTime(entry.copiedAt, now).toLowerCase()}',
+                          'Copied ${relativeTime(entry.copiedAt, widget.now).toLowerCase()}',
                           if (source != null) 'from $source',
                         ].join(' · '),
                         maxLines: 1,
@@ -1458,7 +1566,7 @@ class _PreviewSheet extends StatelessWidget {
                   icon: CupertinoIcons.xmark,
                   label: 'Close Preview',
                   palette: palette,
-                  onPressed: onClose,
+                  onPressed: widget.onClose,
                 ),
               ],
             ),
@@ -1490,12 +1598,30 @@ class _PreviewSheet extends StatelessWidget {
                                 ),
                           ),
                         )
+                      : _showsCode && isText
+                      ? Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Center(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: QrView(
+                                text: text,
+                                tooLong: Text(
+                                  'This is too long for a QR code.',
+                                  style: TextStyle(
+                                    color: palette.secondaryLabel,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        )
                       : SingleChildScrollView(
                           padding: const EdgeInsets.all(12),
                           child: Align(
                             alignment: Alignment.topLeft,
                             child: SelectableText(
-                              entry.text,
+                              text,
                               style: TextStyle(
                                 fontSize: 13,
                                 height: 1.4,
@@ -1508,21 +1634,7 @@ class _PreviewSheet extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 10),
-            if (entry.formatting != null && onCopyPlain != null) ...[
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  PanelButton(
-                    label: 'Copy Without Formatting',
-                    palette: palette,
-                    compact: true,
-                    onPressed: onCopyPlain,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-            ],
+            ..._buildTools(palette, entry, text, isText: isText),
             Row(
               children: [
                 PanelButton(
@@ -1530,7 +1642,7 @@ class _PreviewSheet extends StatelessWidget {
                   icon: CupertinoIcons.doc_on_doc,
                   palette: palette,
                   style: PanelButtonStyle.prominent,
-                  onPressed: onCopy,
+                  onPressed: widget.onCopy,
                 ),
                 const SizedBox(width: 8),
                 PanelButton(
@@ -1539,14 +1651,14 @@ class _PreviewSheet extends StatelessWidget {
                       ? CupertinoIcons.pin_slash
                       : CupertinoIcons.pin,
                   palette: palette,
-                  onPressed: onTogglePin,
+                  onPressed: widget.onTogglePin,
                 ),
                 const Spacer(),
                 PanelButton(
                   label: 'Delete',
                   palette: palette,
                   style: PanelButtonStyle.destructive,
-                  onPressed: onDelete,
+                  onPressed: widget.onDelete,
                 ),
               ],
             ),
@@ -1554,6 +1666,72 @@ class _PreviewSheet extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// The row of small buttons for doing something with the text first.
+  List<Widget> _buildTools(
+    PanelPalette palette,
+    ClipboardEntry entry,
+    String text, {
+    required bool isText,
+  }) {
+    PanelButton tool(
+      String label,
+      VoidCallback onPressed, {
+      bool active = false,
+    }) => PanelButton(
+      label: label,
+      palette: palette,
+      compact: true,
+      style: active ? PanelButtonStyle.prominent : PanelButtonStyle.plain,
+      onPressed: onPressed,
+    );
+
+    final onDraft = widget.onDraft;
+    final tools = <Widget>[
+      if (isText && _changing && onDraft != null) ...[
+        tool('Done', () => setState(() => _changing = false), active: true),
+        for (final action in TextAction.values)
+          // Only what would make a difference to this text.
+          if (action.apply(text) case final changed?)
+            tool(action.label, () => onDraft(changed)),
+        if (widget.draft != null)
+          tool('Undo Changes', () => onDraft(entry.text)),
+      ] else ...[
+        if (isText && onDraft != null)
+          tool(
+            'Change Text',
+            () => setState(() {
+              _changing = true;
+              _showsCode = false;
+            }),
+          ),
+        if (isText)
+          tool(
+            'QR Code',
+            () => setState(() => _showsCode = !_showsCode),
+            active: _showsCode,
+          ),
+        if (isText && widget.onSaveSnippet != null)
+          tool('Save as Snippet', () => widget.onSaveSnippet!(text)),
+        if (entry.formatting != null &&
+            widget.draft == null &&
+            widget.onCopyPlain != null)
+          tool('Copy Without Formatting', widget.onCopyPlain!),
+      ],
+    ];
+    if (tools.isEmpty) return const [];
+    return [
+      // With large text they take several rows; the text above and the
+      // buttons below have to stay in view.
+      ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 84),
+        child: SingleChildScrollView(
+          child: Wrap(spacing: 6, runSpacing: 6, children: tools),
+        ),
+      ),
+      const SizedBox(height: 10),
+    ];
   }
 }
 
@@ -1700,6 +1878,7 @@ class _Footer extends StatelessWidget {
     required this.onOpenSync,
     required this.onOpenAbout,
     required this.onOpenSettings,
+    required this.onOpenSnippets,
     required this.updateAvailable,
     required this.selectVerb,
     required this.showKeyHints,
@@ -1718,6 +1897,7 @@ class _Footer extends StatelessWidget {
   final VoidCallback? onOpenSync;
   final VoidCallback? onOpenAbout;
   final VoidCallback? onOpenSettings;
+  final VoidCallback? onOpenSnippets;
   final bool updateAvailable;
 
   @override
@@ -1753,6 +1933,16 @@ class _Footer extends StatelessWidget {
               )
             else
               const SizedBox(width: 6),
+            if (onOpenSnippets != null) ...[
+              const SizedBox(width: 4),
+              PanelIconButton(
+                icon: CupertinoIcons.bookmark,
+                label: 'Snippets',
+                palette: palette,
+                size: 26,
+                onPressed: onOpenSnippets!,
+              ),
+            ],
             if (onOpenSettings != null)
               PanelIconButton(
                 icon: CupertinoIcons.gear,

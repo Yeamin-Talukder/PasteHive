@@ -3,8 +3,8 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
-import '../storage/key_keeper.dart';
 import '../storage/sealed_file.dart';
+import '../storage/vault.dart';
 import 'clipboard_entry.dart';
 
 /// Where the clipboard history lives between launches.
@@ -160,38 +160,19 @@ class SealedHistoryStore implements HistoryStore {
   }
 }
 
-/// Opens the encrypted history in [sealed], taking in what an older version
-/// left in [plain].
-///
-/// Where the system will not keep a key the history stays in the plain file
-/// it always was in. A history whose key is gone for good is set aside, not
-/// deleted, and a new one begins; one whose key is only out of reach right
-/// now is left alone (see [LockedHistoryStore]).
-Future<HistoryStore> openHistoryStore({
+/// The store for the history: encrypted in [sealed] when [vault] has a key,
+/// taking in what an older version left in [plain], which is also where it
+/// stays when there is no key.
+HistoryStore openHistoryStore(
+  Vault vault, {
   required File plain,
   required File sealed,
-  required KeyKeeper keeper,
-}) async {
+}) {
   final plainStore = JsonFileHistoryStore(plain);
-  var anythingSealed = await sealed.exists();
-  try {
-    Uint8List key;
-    try {
-      key = await obtainKey(keeper, anythingSealed: anythingSealed);
-    } on KeyException catch (error) {
-      if (error.problem != KeyProblem.missing || !anythingSealed) rethrow;
-      await setAside(sealed);
-      anythingSealed = false;
-      key = await obtainKey(keeper, anythingSealed: false);
-    }
-    return SealedHistoryStore(
-      sealed: SealedFile(sealed, key),
-      plain: plainStore,
-    );
-  } on Object catch (error) {
-    debugPrint('No key for the history: $error');
-    return anythingSealed ? const LockedHistoryStore() : plainStore;
-  }
+  if (vault.isLocked) return const LockedHistoryStore();
+  final key = vault.key;
+  if (key == null) return plainStore;
+  return SealedHistoryStore(sealed: SealedFile(sealed, key), plain: plainStore);
 }
 
 /// Stands in when the saved history exists but there is no key for it: the

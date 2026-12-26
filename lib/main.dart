@@ -18,7 +18,9 @@ import 'src/platform/native_ports.dart';
 import 'src/platform/ports.dart';
 import 'src/settings/app_settings.dart';
 import 'src/shell/panel_controller.dart';
+import 'src/snippets/snippets.dart';
 import 'src/storage/key_keeper.dart';
+import 'src/storage/vault.dart';
 import 'src/sync/network.dart';
 import 'src/sync/sync_ports.dart';
 import 'src/sync/sync_service.dart';
@@ -28,16 +30,6 @@ import 'src/update/installers.dart';
 import 'src/update/running_version.dart';
 import 'src/update/update_ports.dart';
 import 'src/update/update_service.dart';
-
-/// The saved history: encrypted, with the key kept where the system keeps
-/// such things.
-Future<HistoryStore> _openHistory(Directory support) => openHistoryStore(
-  plain: File(path.join(support.path, 'history.json')),
-  sealed: File(path.join(support.path, 'history.enc')),
-  keeper: Platform.isWindows
-      ? WindowsProtectedKey(File(path.join(support.path, 'history.key')))
-      : const MacKeychain(),
-);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -72,16 +64,42 @@ Future<void> main() async {
         : File(path.join(supportDirectory.path, 'settings.json')),
   );
   final ClipboardHistory history;
+  final SnippetLibrary snippets;
   var encrypted = false;
   if (checking) {
     history = await SmokeRun.demoHistory(images);
+    snippets = SnippetLibrary();
     trace('demo history ready');
   } else {
     // The app used to keep its data under another name.
     await adoptDataFromFormerName(supportDirectory);
     await settings.load();
-    final store = await _openHistory(supportDirectory);
-    encrypted = store is SealedHistoryStore;
+    File inSupport(String name) => File(path.join(supportDirectory.path, name));
+    final sealedHistory = inSupport('history.enc');
+    final sealedSnippets = inSupport('snippets.enc');
+    // What is copied and saved is encrypted, with the key kept where the
+    // system keeps such things.
+    final vault = await openVault(
+      Platform.isWindows
+          ? WindowsProtectedKey(inSupport('history.key'))
+          : const MacKeychain(),
+      [sealedHistory, sealedSnippets],
+    );
+    encrypted = vault.key != null;
+    final store = openHistoryStore(
+      vault,
+      plain: inSupport('history.json'),
+      sealed: sealedHistory,
+    );
+    snippets = SnippetLibrary(
+      file: await openTextFile(
+        vault,
+        plain: inSupport('snippets.json'),
+        sealed: sealedSnippets,
+      ),
+      isLocked: vault.isLocked,
+    );
+    await snippets.load();
     history = ClipboardHistory(
       store: store,
       maxUnpinnedEntries: settings.value.maxEntries,
@@ -122,7 +140,8 @@ Future<void> main() async {
   );
   shell
     ..trace = trace
-    ..historyEncrypted = encrypted;
+    ..historyEncrypted = encrypted
+    ..snippets = snippets;
   shell.openLink = openLinkOnDesktop;
   shell.updates = UpdateService(
     currentVersion: await runningVersion(),

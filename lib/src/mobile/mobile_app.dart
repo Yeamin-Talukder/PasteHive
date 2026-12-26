@@ -104,6 +104,7 @@ class _PhoneAppState extends State<PhoneApp> with WidgetsBindingObserver {
                       hasMaterial: false,
                       touch: true,
                       onCopy: shell.copy,
+                      onCopyText: shell.copyText,
                       // There is nothing to close: the app is the screen.
                       onDismiss: () {},
                       sync: syncSummaryOf(shell.sync),
@@ -133,7 +134,8 @@ class _PhoneAppState extends State<PhoneApp> with WidgetsBindingObserver {
                     ),
                     // A phone has no panel to open and no shortcuts.
                     PanelPage.about ||
-                    PanelPage.settings => const SizedBox.shrink(),
+                    PanelPage.settings ||
+                    PanelPage.snippets => const SizedBox.shrink(),
                   },
                 ),
               ),

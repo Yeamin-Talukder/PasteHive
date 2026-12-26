@@ -8,6 +8,7 @@ import 'package:pastehive/src/history/clipboard_entry.dart';
 import 'package:pastehive/src/history/history_store.dart';
 import 'package:pastehive/src/storage/key_keeper.dart';
 import 'package:pastehive/src/storage/sealed_file.dart';
+import 'package:pastehive/src/storage/vault.dart';
 
 ClipboardEntry _entry(String text, {int minute = 0}) => ClipboardEntry(
   id: 'id-$text',
@@ -29,8 +30,11 @@ void main() {
   });
   tearDown(() => folder.deleteSync(recursive: true));
 
-  Future<HistoryStore> open() =>
-      openHistoryStore(plain: plain, sealed: sealed, keeper: keeper);
+  Future<HistoryStore> open() async => openHistoryStore(
+    await openVault(keeper, [sealed]),
+    plain: plain,
+    sealed: sealed,
+  );
 
   List<String> setAsideFiles() => [
     for (final file in folder.listSync())
