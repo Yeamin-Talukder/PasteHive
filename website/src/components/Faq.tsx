@@ -19,7 +19,11 @@ const QUESTIONS = [
   },
   {
     q: "Can I copy on Windows and paste on a Mac or an Android phone?",
-    a: "Yes, for text and pictures, once the devices are paired. On Android, pictures arrive in the list but cannot yet be put on the clipboard.",
+    a: "Yes, for text, pictures and files, once the devices are paired.",
+  },
+  {
+    q: "Are the shelf and my snippets synced too?",
+    a: "Not yet. They stay on the computer where you made them, and the Android app does not have them.",
   },
   {
     q: "Does it replace the Windows clipboard history (Win+V) or Apple’s Universal Clipboard?",
@@ -30,8 +34,12 @@ const QUESTIONS = [
     a: "On a Windows laptop the idle app measured about 1.8% of one CPU core. On a phone, keeping sync on in the background costs more; switch sync off when you do not need it.",
   },
   {
+    q: "On my Mac, a click copies but does not paste. Why?",
+    a: "macOS has to allow it first. Press Allow Pasting in the panel and switch pastehive on in the list that opens. After an update, switch it off and on again.",
+  },
+  {
     q: "Does it capture passwords?",
-    a: "It records whatever is copied. Use Pause Capturing before copying something you do not want kept, or delete the entry afterwards.",
+    a: "It records whatever is copied. Use Pause Capturing before copying something you do not want kept, or delete the entry afterwards. In Settings, old entries can be deleted automatically.",
   },
 ];
 

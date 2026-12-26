@@ -3,7 +3,7 @@ export const SITE_NAME = "PasteHive";
 export const SITE_TITLE = "PasteHive: clipboard manager and clipboard sync";
 
 export const SITE_DESCRIPTION =
-  "A free, open-source clipboard manager for Windows, macOS and Android. Searchable clipboard history, and sync between your own devices over the local network: encrypted, with no cloud and no account.";
+  "A free, open-source clipboard manager for Windows, macOS and Android. Searchable clipboard history, a shelf for files, snippets, and sync between your own devices over the local network: encrypted, with no cloud and no account.";
 
 /** Where the site will live. Set NEXT_PUBLIC_SITE_URL at build time. */
 export const SITE_URL =

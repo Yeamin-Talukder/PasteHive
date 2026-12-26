@@ -30,8 +30,8 @@ const STEPS = [
     body: "It appears under Nearby Devices on its own. There is no key to type and no account to create.",
   },
   {
-    title: "Check the six-digit code, then Accept",
-    body: "The other device shows the request with a code. When both show the same one, press Accept.",
+    title: "Check that both show the same code",
+    body: "The other device shows the request with a six-digit code. If it is the same on both, press Accept there and Codes Match on the first one.",
   },
 ];
 
@@ -46,11 +46,11 @@ const NOTES = [
   },
   {
     icon: ImageIcon,
-    text: "Text and pictures are synced. Pictures larger than 5 MB as PNG stay on the device where they were copied.",
+    text: "Text, pictures and files are synced: up to 50 files and 100 MB in one copy. Pictures larger than 5 MB as PNG stay on the device where they were copied.",
   },
   {
     icon: FileX,
-    text: "Files are never sent: a path means nothing on another machine. A device that is off or away when something is deleted does not hear about it.",
+    text: "Folders are not sent. Deleting a file’s entry on one device leaves it on the others, and a device that is off or away when something is deleted does not hear about it.",
   },
 ];
 
@@ -181,7 +181,7 @@ function PairingDemo({ step }: { step: number }) {
   return (
     <div
       role="img"
-      aria-label="Two devices pairing: both switch sync on, one asks to connect, both show the same six-digit code, the other accepts, and they are connected."
+      aria-label="Two devices pairing: both switch sync on, one asks to connect, both show the same six-digit code, both confirm it, and they are connected."
       className="relative"
     >
       <div aria-hidden="true" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -206,8 +206,11 @@ function PairingDemo({ step }: { step: number }) {
           )}
           {step === 3 && (
             <>
-              <Quiet>Waiting for “Sam’s MacBook” to accept…</Quiet>
-              <Code />
+              <Quiet>Is the same code showing on “Sam’s MacBook”?</Quiet>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Code />
+                <FakeButton press>Codes Match</FakeButton>
+              </div>
             </>
           )}
           {step === LAST && <Connected peer="Sam’s MacBook" />}
@@ -300,7 +303,8 @@ export function HowItWorks() {
         title="Pair once. Then just copy."
       >
         Sync is off until you switch it on, and no network port is opened
-        before then. Pairing takes four steps.
+        before then. Pairing takes four steps, and needs version 1.1.0 or
+        later on both devices.
       </SectionHeading>
 
       <div

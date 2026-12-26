@@ -14,8 +14,29 @@ const SHORTCUTS: Shortcut[] = [
   { keys: [["Type"]], does: "Search" },
   { keys: [["↑"], ["↓"]], does: "Move through the list" },
   {
+    keys: [["Ctrl", "Alt", "V"]],
+    mac: ["⌃", "⌥", "V"],
+    does: "Open or close the panel, from any app",
+  },
+  {
     keys: [["Enter"]],
     does: "Paste the selected entry where you were typing, and close",
+  },
+  { keys: [["Shift", "Enter"]], does: "Paste it as plain text" },
+  {
+    keys: [["Ctrl", "1–9"]],
+    mac: ["⌘", "1–9"],
+    does: "Paste that row",
+  },
+  {
+    keys: [["Ctrl", "Enter"]],
+    mac: ["⌘", "Enter"],
+    does: "Mark an entry, to paste several",
+  },
+  {
+    keys: [["Ctrl", "Alt", "N"]],
+    mac: ["⌃", "⌥", "N"],
+    does: "Paste the next of the marked entries, from any app",
   },
   {
     keys: [["Space"]],
@@ -37,8 +58,20 @@ const SHORTCUTS: Shortcut[] = [
     does: "Pin or unpin the selected entry",
   },
   {
+    keys: [["Ctrl", "S"]],
+    mac: ["⌘", "S"],
+    does: "Save the selected text as a snippet",
+  },
+  { keys: [["Ctrl", "O"]], mac: ["⌘", "O"], does: "Open the snippets" },
+  { keys: [["Ctrl", "D"]], mac: ["⌘", "D"], does: "Open the shelf" },
+  {
+    keys: [["Ctrl", "/"]],
+    mac: ["⌘", "/"],
+    does: "Show tips and every shortcut",
+  },
+  {
     keys: [["Esc"]],
-    does: "Close the preview, clear the search, reset the filter, then close",
+    does: "Go back to the list; there, close the preview, clear the marks, the search and the filter, then close",
   },
 ];
 
@@ -65,7 +98,7 @@ export function Shortcuts() {
         eyebrow="Keyboard shortcuts"
         title="Hands on the keyboard."
       >
-        With the panel open, everything is a key away.
+        Open the panel from any app, and everything is a key away.
       </SectionHeading>
 
       <Reveal>

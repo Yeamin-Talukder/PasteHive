@@ -4,25 +4,36 @@ import { useState, type ReactNode } from "react";
 import Image from "next/image";
 import { AnimatePresence, motion } from "motion/react";
 import {
+  ALargeSmall,
   ArrowUpToLine,
+  CalendarDays,
   ClipboardPaste,
   Contrast,
   CopyCheck,
   EyeOff,
+  FolderHeart,
+  FolderInput,
   History,
   Layers,
+  ListChecks,
   type LucideIcon,
   MousePointer2,
   Pin,
+  Power,
+  QrCode,
   RefreshCw,
+  ScanText,
   Search,
+  Settings,
   Share2,
   Trash2,
   Undo2,
   Users,
+  WandSparkles,
 } from "lucide-react";
 import screenshotDark from "@/assets/screenshot-dark.png";
 import screenshotSync from "@/assets/screenshot-sync.png";
+import { ShelfDemo, SnippetDemo } from "./NewFeatures";
 import { KindTile } from "./hero/parts";
 import type { Kind } from "./hero/model";
 import { LogoMark } from "./icons";
@@ -324,6 +335,39 @@ function CardTitle({ kicker, children }: { kicker: string; children: ReactNode }
   );
 }
 
+const MORE: { icon: LucideIcon; title: string; body: string }[] = [
+  {
+    icon: ListChecks,
+    title: "Several at once",
+    body: "Mark a few entries and paste them together, or one after another with a shortcut that works in any app.",
+  },
+  {
+    icon: ALargeSmall,
+    title: "With or without formatting",
+    body: "Fonts, links and tables paste as they were copied. Hold Shift for plain text, or make that the rule.",
+  },
+  {
+    icon: WandSparkles,
+    title: "Tidied before it lands",
+    body: "Change the case, join lines, trim spaces, tidy JSON or take the trackers out of links. The entry itself stays as it was.",
+  },
+  {
+    icon: ScanText,
+    title: "Pictures, by their words",
+    body: "Search finds a screenshot by the text in it. Your own computer does the reading.",
+  },
+  {
+    icon: QrCode,
+    title: "On to a phone as a QR code",
+    body: "Show a text or a link as a code and open it with the camera.",
+  },
+  {
+    icon: Settings,
+    title: "Set up your way",
+    body: "Choose the shortcut, how the panel opens, how much is kept, and whether old entries are deleted by themselves.",
+  },
+];
+
 export function Features() {
   return (
     <Section id="features" labelledBy="features-title">
@@ -332,8 +376,8 @@ export function Features() {
         eyebrow="Features"
         title="Everything you copy, where you need it."
       >
-        A history you can search, sync between your own devices, and an app
-        that stays out of the way until you reach for it.
+        A history you can search, a shelf for files, texts that fill
+        themselves in, and sync between your own devices.
       </SectionHeading>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
@@ -409,7 +453,7 @@ export function Features() {
               items={[
                 {
                   icon: RefreshCw,
-                  text: "Copy on one device, paste on another: text and pictures.",
+                  text: "Copy on one device, paste on another: text, pictures and files.",
                 },
                 {
                   icon: Users,
@@ -440,7 +484,7 @@ export function Features() {
               items={[
                 {
                   icon: ArrowUpToLine,
-                  text: "Opens when the pointer rests at the top middle of any screen. Closes when the pointer leaves, on Esc, or when you click elsewhere.",
+                  text: "Opens when the pointer rests at the top middle of any screen, or with a shortcut from any app. Both can be changed. Closes when the pointer leaves, on Esc, or when you click elsewhere.",
                 },
                 {
                   icon: ClipboardPaste,
@@ -458,6 +502,79 @@ export function Features() {
             />
           </Card>
         </Reveal>
+
+        <Reveal className="lg:col-span-7">
+          <Card className="h-full p-6 sm:p-7">
+            <CardTitle kicker="New in 1.1 / Snippets">
+              Write it once. Fill in the rest.
+            </CardTitle>
+            <SnippetDemo />
+            <p className="mb-5 mt-4 text-[0.93rem] leading-relaxed text-dim">
+              Try it: type a name. In the app, the finished text is then pasted
+              where you were typing. For Windows and macOS.
+            </p>
+            <Points
+              items={[
+                {
+                  icon: FolderHeart,
+                  text: "Save the texts you use often, with names and folders.",
+                },
+                {
+                  icon: CalendarDays,
+                  text: "The date, the time and the text you copied last fill themselves in. Anything else is asked for as you paste.",
+                },
+                {
+                  icon: ClipboardPaste,
+                  text: "Turn something you copied into a snippet with one shortcut: Ctrl+S, or ⌘S on a Mac.",
+                },
+              ]}
+            />
+          </Card>
+        </Reveal>
+
+        <Reveal delay={0.08} className="lg:col-span-5">
+          <Card className="h-full p-6 sm:p-7">
+            <CardTitle kicker="New in 1.1 / Shelf">
+              Put files down on the way.
+            </CardTitle>
+            <ShelfDemo />
+            <p className="mb-5 mt-4 text-[0.93rem] leading-relaxed text-dim">
+              Try it: a click moves things here. In the app you drag them. For
+              Windows and macOS.
+            </p>
+            <Points
+              items={[
+                {
+                  icon: FolderInput,
+                  text: "Drag files, folders or text to the top of the screen, go where you need them, and drag them out: one at a time or all together.",
+                },
+                {
+                  icon: Power,
+                  text: "Files stay where they are, and the shelf is still there after a restart.",
+                },
+              ]}
+            />
+          </Card>
+        </Reveal>
+
+        <Reveal className="lg:col-span-12">
+          <Card className="h-full p-6 sm:p-7">
+            <CardTitle kicker="New in 1.1 / Windows and macOS">
+              More ways to paste, and to find things.
+            </CardTitle>
+            <ul className="grid grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
+              {MORE.map((item) => (
+                <li key={item.title}>
+                  <item.icon size={19} className="mb-3 text-white" />
+                  <h4 className="mb-1 font-medium">{item.title}</h4>
+                  <p className="text-[0.93rem] leading-relaxed text-dim">
+                    {item.body}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </Reveal>
       </div>
 
       <Reveal className="mt-4">
@@ -466,12 +583,12 @@ export function Features() {
             {
               src: screenshotDark,
               alt: "PasteHive clipboard history panel with search, filters and pinned entries",
-              caption: "The history panel, dark appearance",
+              caption: "The history panel in version 1.0",
             },
             {
               src: screenshotSync,
               alt: "PasteHive sync settings showing a connected device on the local network",
-              caption: "Sync settings, light appearance",
+              caption: "Sync settings in version 1.0",
             },
           ].map((shot) => (
             <figure

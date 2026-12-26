@@ -33,9 +33,10 @@ const PLATFORMS: Platform[] = [
     name: "Windows",
     icon: <WindowsIcon className="h-6 w-6" />,
     status: "Most tested",
-    maturity: "The most used and tested build.",
-    gets: "Background panel, history, paste into the previous app, sync.",
-    file: "Installer or zip",
+    maturity:
+      "The most used build. What is new in 1.1 has been tested automatically, not yet by hand.",
+    gets: "Background panel, history, paste into the previous app, shelf, snippets, sync.",
+    file: "Zip",
   },
   {
     id: "macos",
@@ -44,7 +45,7 @@ const PLATFORMS: Platform[] = [
     status: "Less tested",
     maturity:
       "Release builds pass the app’s self-checks; less tested on real hardware.",
-    gets: "Background panel, history, paste, sync.",
+    gets: "Background panel, history, paste, shelf, snippets, sync.",
     file: "App bundle",
     notes: ["Pasting needs the Accessibility permission."],
   },
@@ -57,9 +58,9 @@ const PLATFORMS: Platform[] = [
     gets: "Full-screen history, filters, preview, sync.",
     file: "APK",
     notes: [
-      "Android does not let an app watch the clipboard in the background: PasteHive reads it each time the app comes to the front, and takes text from Share and the text-selection menu.",
+      "Android does not let an app watch the clipboard in the background: PasteHive reads it each time the app comes to the front, and takes text from Share and the text-selection menu. An optional accessibility service sends what you copy by itself.",
       "While sync is on, a notification keeps the connection alive.",
-      "Pictures arrive in the list but cannot yet be put on the phone’s clipboard.",
+      "The shelf, snippets and text tools are on computers only.",
     ],
   },
   {

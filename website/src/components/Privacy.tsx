@@ -1,6 +1,7 @@
 import {
   CloudOff,
-  FolderOpen,
+  Download,
+  FileLock2,
   KeyRound,
   type LucideIcon,
   Radio,
@@ -56,17 +57,24 @@ const FACTS: Fact[] = [
     caveat: true,
   },
   {
-    icon: FolderOpen,
-    title: "Stored on your device, unencrypted.",
+    icon: FileLock2,
+    title: "Saved text is encrypted on computers. Pictures are not.",
     body: (
       <>
-        History is kept in <Mono>history.json</Mono> in the app’s support
-        folder as plain text, copied pictures as PNG files in an{" "}
-        <Mono>images</Mono> folder beside it (at most 40 unpinned ones), and
-        the group’s key in <Mono>sync.json</Mono>. Anyone with access to your
-        user account can read them.
+        The history, the snippets and the shelf’s list are encrypted, with a
+        key kept by Windows or in the Mac’s login keychain. A program running
+        under your own account can still ask for that key. Copied pictures,
+        received files and the group’s key in <Mono>sync.json</Mono> are
+        ordinary files, and so is the history on Android, in the app’s
+        private storage.
       </>
     ),
+    caveat: true,
+  },
+  {
+    icon: Download,
+    title: "One request a day, for updates.",
+    body: "The app asks GitHub once a day whether a newer version exists. The request says nothing about you or your clipboard, though GitHub sees your network address, as any website does. You can switch it off.",
     caveat: true,
   },
   {
@@ -94,7 +102,7 @@ export function Privacy() {
           <Reveal
             key={fact.title}
             delay={(index % 3) * 0.07}
-            className={index < 2 ? "lg:col-span-3" : "lg:col-span-2"}
+            className="lg:col-span-2"
           >
             <Card as="article" className="h-full p-6 sm:p-7">
               <div className="mb-5 flex items-center justify-between">
