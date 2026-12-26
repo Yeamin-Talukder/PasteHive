@@ -7,7 +7,7 @@ import '../settings/app_settings.dart';
 class HotEdgeConfig {
   const HotEdgeConfig({
     this.edge = PanelEdge.top,
-    this.panelSize = const Size(440, 540),
+    this.panelSize = const Size(440, 580),
     this.zoneWidth = 320,
     this.zoneDepth = 2,
     this.panelTopGap = 8,

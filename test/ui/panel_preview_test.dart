@@ -35,7 +35,7 @@ final _enabled = Platform.environment['PANEL_PREVIEW'] == '1';
 
 /// The window the panel is drawn in: the panel plus room for its shadow.
 const _insets = EdgeInsets.fromLTRB(48, 8, 48, 72);
-const _panelSize = Size(440, 540);
+const _panelSize = Size(440, 580);
 final _windowSize = _insets.inflateSize(_panelSize);
 const _pixelRatio = 2.0;
 

@@ -43,6 +43,9 @@ class ClipboardApp extends StatelessWidget {
         onSendHistory: shell.shareHistory,
         updates: shell.updates,
         onOpenLink: shell.openLink,
+        settings: shell.settings,
+        clearing: shell.clearing,
+        onAnswerClear: shell.answerClear,
         shelf: shell.shelf,
         dropping: shell.dropping,
         onDragOut: shell.dragOut,
@@ -66,6 +69,12 @@ class ClipboardApp extends StatelessWidget {
             : null,
         encrypted: shell.historyEncrypted,
         canReadPictures: shell.pictureText != null,
+        onClearHistory: shell.askToClear,
+        version: '${shell.updates?.currentVersion ?? ''}',
+        updateAvailable: shell.updates?.hasUpdate ?? false,
+        onOpenAbout: shell.updates == null
+            ? null
+            : () => shell.page.value = PanelPage.about,
       ),
     );
   }

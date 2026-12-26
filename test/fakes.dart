@@ -92,6 +92,14 @@ class FakeWindow implements PanelWindowPort {
   @override
   bool canPaste = false;
 
+  @override
+  bool pasteBlocked = false;
+
+  int askedToAllow = 0;
+
+  @override
+  void askToAllowPasting() => askedToAllow++;
+
   int pasteCount = 0;
 
   @override

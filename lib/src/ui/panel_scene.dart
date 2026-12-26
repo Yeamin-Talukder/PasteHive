@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
+import 'package:flutter/services.dart';
 
 import '../app_shell.dart' show PanelPage;
 import '../update/update_service.dart';
@@ -14,7 +15,11 @@ import '../platform/ports.dart';
 import '../shell/panel_controller.dart';
 import '../sync/sync_service.dart';
 import 'clipboard_panel.dart';
+import 'help_view.dart';
+import 'panel_palette.dart';
+import 'panel_tabs.dart';
 import 'shelf_view.dart';
+import '../settings/app_settings.dart';
 import '../shelf/shelf.dart';
 import 'glass_shell.dart';
 import '../snippets/snippets.dart';
@@ -57,6 +62,9 @@ class PanelScene extends StatefulWidget {
     this.updates,
     this.onOpenLink,
     this.buildSettings,
+    this.settings,
+    this.clearing,
+    this.onAnswerClear,
     this.shelf,
     this.dropping,
     this.onDragOut,
@@ -102,6 +110,13 @@ class PanelScene extends StatefulWidget {
   final ValueListenable<bool>? dropping;
   final bool Function(List<ShelfItem>)? onDragOut;
   final ValueChanged<ShelfItem>? onCopyFromShelf;
+
+  /// What the user has chosen, for the help to go by.
+  final SettingsController? settings;
+
+  /// Whether to ask if the history may be cleared, and who gets the answer.
+  final ValueListenable<bool>? clearing;
+  final ValueChanged<bool>? onAnswerClear;
 
   /// The Settings view; null leaves it, and the button for it, out.
   final PageBuilder? buildSettings;
@@ -154,7 +169,12 @@ class _PanelSceneState extends State<PanelScene>
       ..addListener(_pushProgress)
       ..addStatusListener(_onStatus);
     widget.controller.addListener(_sync);
+    widget.page?.addListener(_freeKeyboard);
   }
+
+  // The view being left is still there while it fades out. It has to let go
+  // of the keyboard at once, or the new one would not get it.
+  void _freeKeyboard() => FocusManager.instance.primaryFocus?.unfocus();
 
   @override
   void didChangeDependencies() {
@@ -169,11 +189,16 @@ class _PanelSceneState extends State<PanelScene>
       oldWidget.controller.removeListener(_sync);
       widget.controller.addListener(_sync);
     }
+    if (oldWidget.page != widget.page) {
+      oldWidget.page?.removeListener(_freeKeyboard);
+      widget.page?.addListener(_freeKeyboard);
+    }
   }
 
   @override
   void dispose() {
     widget.controller.removeListener(_sync);
+    widget.page?.removeListener(_freeKeyboard);
     _reveal.dispose();
     _backdrop?.dispose();
     super.dispose();
@@ -301,66 +326,123 @@ class _PanelSceneState extends State<PanelScene>
         updates,
         widget.waiting,
         widget.shelf,
+        widget.clearing,
+        widget.settings,
       ]),
-      builder: (context, _) => AnimatedSwitcher(
-        duration: _reduceMotion
-            ? Duration.zero
-            : const Duration(milliseconds: 220),
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
-        child: switch (page.value) {
-          PanelPage.history => KeyedSubtree(
-            key: const ValueKey(PanelPage.history),
-            child: _buildList(
-              syncSummaryOf(sync),
-              () => page.value = PanelPage.sync,
+      builder: (context, _) => _withShortcuts(
+        AnimatedSwitcher(
+          duration: _reduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 220),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          child: switch (page.value) {
+            PanelPage.history => KeyedSubtree(
+              key: const ValueKey(PanelPage.history),
+              child: _buildList(
+                syncSummaryOf(sync),
+                () => page.value = PanelPage.sync,
+              ),
             ),
-          ),
-          PanelPage.sync => SyncSettingsView(
-            key: const ValueKey(PanelPage.sync),
-            sync: sync,
-            hasMaterial: _hasMaterial,
-            onSendHistory: widget.onSendHistory,
-            onDone: () => page.value = PanelPage.history,
-          ),
-          PanelPage.about when updates != null => AboutView(
-            key: const ValueKey(PanelPage.about),
-            updates: updates,
-            hasMaterial: _hasMaterial,
-            onOpenLink: widget.onOpenLink ?? (_) {},
-            onDone: () => page.value = PanelPage.history,
-          ),
-          PanelPage.settings when widget.buildSettings != null => KeyedSubtree(
-            key: const ValueKey(PanelPage.settings),
-            child: widget.buildSettings!(
-              _hasMaterial,
-              () => page.value = PanelPage.history,
+            PanelPage.sync => SyncSettingsView(
+              key: const ValueKey(PanelPage.sync),
+              sync: sync,
+              hasMaterial: _hasMaterial,
+              onSendHistory: widget.onSendHistory,
+              onDone: () => page.value = PanelPage.history,
             ),
-          ),
-          PanelPage.snippets when _hasSnippets => SnippetsView(
-            key: const ValueKey(PanelPage.snippets),
-            library: widget.snippets!,
-            hasMaterial: _hasMaterial,
-            newText: _newSnippet,
-            onPick: widget.onCopyText!,
-            onDone: () => page.value = PanelPage.history,
-          ),
-          PanelPage.shelf when widget.shelf != null => ShelfView(
-            key: const ValueKey(PanelPage.shelf),
-            shelf: widget.shelf!,
-            dropping: widget.dropping!,
-            hasMaterial: _hasMaterial,
-            onDragOut: widget.onDragOut!,
-            onPick: widget.onCopyFromShelf!,
-            onDone: () => page.value = PanelPage.history,
-          ),
-          // Not available here; the list has no button for it either.
-          PanelPage.about ||
-          PanelPage.settings ||
-          PanelPage.snippets ||
-          PanelPage.shelf => const SizedBox.shrink(),
-        },
+            PanelPage.about when updates != null => AboutView(
+              key: const ValueKey(PanelPage.about),
+              updates: updates,
+              hasMaterial: _hasMaterial,
+              onOpenLink: widget.onOpenLink ?? (_) {},
+              onDone: () => page.value = PanelPage.history,
+            ),
+            PanelPage.settings when widget.buildSettings != null =>
+              KeyedSubtree(
+                key: const ValueKey(PanelPage.settings),
+                child: widget.buildSettings!(
+                  _hasMaterial,
+                  () => page.value = PanelPage.history,
+                ),
+              ),
+            PanelPage.snippets when _hasSnippets => SnippetsView(
+              key: const ValueKey(PanelPage.snippets),
+              library: widget.snippets!,
+              hasMaterial: _hasMaterial,
+              tabs: _tabsFor(PanelPage.snippets),
+              newText: _newSnippet,
+              onPick: widget.onCopyText!,
+              onDone: () => page.value = PanelPage.history,
+            ),
+            PanelPage.shelf when widget.shelf != null => ShelfView(
+              key: const ValueKey(PanelPage.shelf),
+              shelf: widget.shelf!,
+              dropping: widget.dropping!,
+              hasMaterial: _hasMaterial,
+              tabs: _tabsFor(PanelPage.shelf),
+              onDragOut: widget.onDragOut!,
+              onPick: widget.onCopyFromShelf!,
+              onDone: () => page.value = PanelPage.history,
+            ),
+            PanelPage.help => HelpView(
+              key: const ValueKey(PanelPage.help),
+              settings: _settings,
+              hasShelf: widget.shelf != null,
+              hasMaterial: _hasMaterial,
+              onDone: () => page.value = PanelPage.history,
+            ),
+            // Not available here; the list has no button for it either.
+            PanelPage.about ||
+            PanelPage.settings ||
+            PanelPage.snippets ||
+            PanelPage.shelf => const SizedBox.shrink(),
+          },
+        ),
       ),
+    );
+  }
+
+  AppSettings get _settings => widget.settings?.value ?? const AppSettings();
+
+  void _show(PanelPage page) {
+    if (page == PanelPage.snippets) return _openSnippets();
+    widget.page!.value = page;
+  }
+
+  PanelTabsBuilder _tabsFor(PanelPage current) =>
+      (PanelPalette palette) => PanelTabs(
+        palette: palette,
+        current: current,
+        onOpen: _show,
+        shelfCount: widget.shelf?.items.length,
+        hasSnippets: _hasSnippets,
+        hasSettings: widget.buildSettings != null,
+        updateAvailable: widget.updates?.hasUpdate ?? false,
+      );
+
+  /// The keys that go from one view to another. They are left out of the
+  /// views that are typed in, where leaving would lose what was typed.
+  Widget _withShortcuts(Widget child) {
+    final page = widget.page!.value;
+    final targets = {
+      if (widget.shelf != null) LogicalKeyboardKey.keyD: PanelPage.shelf,
+      if (_hasSnippets) LogicalKeyboardKey.keyO: PanelPage.snippets,
+      if (widget.buildSettings != null)
+        LogicalKeyboardKey.comma: PanelPage.settings,
+      LogicalKeyboardKey.slash: PanelPage.help,
+    };
+    return CallbackShortcuts(
+      bindings: {
+        if (page == PanelPage.history ||
+            page == PanelPage.shelf ||
+            page == PanelPage.help)
+          for (final MapEntry(key: key, value: target) in targets.entries) ...{
+            SingleActivator(key, meta: true): () => _show(target),
+            SingleActivator(key, control: true): () => _show(target),
+          },
+      },
+      child: child,
     );
   }
 
@@ -373,7 +455,6 @@ class _PanelSceneState extends State<PanelScene>
 
   Widget _buildList(SyncSummary? summary, VoidCallback? onOpenSync) {
     final page = widget.page;
-    final updates = widget.updates;
     return ClipboardPanel(
       history: widget.history,
       reveal: _reveal,
@@ -388,21 +469,24 @@ class _PanelSceneState extends State<PanelScene>
       onOpenShelf: page == null || widget.shelf == null
           ? null
           : () => page.value = PanelPage.shelf,
-      shelfCount: widget.shelf?.items.length ?? 0,
+      tabs: page == null ? null : _tabsFor(PanelPage.history),
+      openingHint: widget.settings == null ? null : openingHint(_settings),
+      onOpenHelp: page == null ? null : () => _show(PanelPage.help),
+      confirmClear: widget.clearing?.value ?? false
+          ? widget.history.entries.where((entry) => !entry.pinned).length
+          : null,
+      onAnswerClear: widget.onAnswerClear,
+      onAllowPasting: widget.controller.pasteBlocked
+          ? widget.controller.askToAllowPasting
+          : null,
       onCopyTogether: widget.onCopyTogether,
       onCopyOneByOne: widget.onCopyOneByOne,
       waiting: widget.waiting?.value ?? 0,
       onStopWaiting: widget.onStopWaiting,
       sync: summary,
       onOpenSync: onOpenSync,
-      onOpenAbout: page == null || updates == null
-          ? null
-          : () => page.value = PanelPage.about,
-      onOpenSettings: page == null || widget.buildSettings == null
-          ? null
-          : () => page.value = PanelPage.settings,
-      updateAvailable: updates?.hasUpdate ?? false,
-      pastesOnSelect: widget.controller.canPaste,
+      pastesOnSelect:
+          widget.controller.canPaste && !widget.controller.pasteBlocked,
       clock: widget.clock,
     );
   }

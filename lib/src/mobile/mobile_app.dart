@@ -136,7 +136,8 @@ class _PhoneAppState extends State<PhoneApp> with WidgetsBindingObserver {
                     PanelPage.about ||
                     PanelPage.settings ||
                     PanelPage.snippets ||
-                    PanelPage.shelf => const SizedBox.shrink(),
+                    PanelPage.shelf ||
+                    PanelPage.help => const SizedBox.shrink(),
                   },
                 ),
               ),

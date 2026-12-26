@@ -57,9 +57,9 @@ void main() {
   group('other edges', () {
     test('open from their own middle, and rest there', () {
       for (final (edge, inside, frame) in const [
-        (PanelEdge.bottom, Offset(720, 900), Offset(500, 352)),
-        (PanelEdge.left, Offset(0, 450), Offset(8, 192.5)),
-        (PanelEdge.right, Offset(1440, 450), Offset(992, 192.5)),
+        (PanelEdge.bottom, Offset(720, 900), Offset(500, 312)),
+        (PanelEdge.left, Offset(0, 450), Offset(8, 172.5)),
+        (PanelEdge.right, Offset(1440, 450), Offset(992, 172.5)),
       ]) {
         final turned = const HotEdgeConfig().withEdge(edge);
         final zone = turned.hotZone(laptop)!;

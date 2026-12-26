@@ -21,6 +21,10 @@ class SettingsView extends StatefulWidget {
     this.onRecordingShortcut,
     this.encrypted = false,
     this.canReadPictures = false,
+    this.onClearHistory,
+    this.version = '',
+    this.updateAvailable = false,
+    this.onOpenAbout,
   });
 
   final SettingsController settings;
@@ -45,6 +49,15 @@ class SettingsView extends StatefulWidget {
 
   /// Whether this system can find the words in pictures.
   final bool canReadPictures;
+
+  /// Asks whether to clear the history; null leaves the button out.
+  final VoidCallback? onClearHistory;
+
+  /// The version running, whether a newer one is waiting, and what opens
+  /// About; null leaves that out.
+  final String version;
+  final bool updateAvailable;
+  final VoidCallback? onOpenAbout;
 
   @override
   State<SettingsView> createState() => _SettingsViewState();
@@ -140,6 +153,10 @@ class _SettingsViewState extends State<SettingsView> {
                       const SizedBox(height: 22),
                       PanelSectionLabel('Pasting', palette: palette),
                       _buildPasting(palette),
+                      if (widget.onOpenAbout != null) ...[
+                        const SizedBox(height: 22),
+                        _buildAbout(palette),
+                      ],
                     ],
                   ),
                 ),
@@ -227,6 +244,40 @@ class _SettingsViewState extends State<SettingsView> {
                 widget.settings.update(_now.copyWith(openShortcut: '')),
           ),
       ],
+    );
+  }
+
+  Widget _buildAbout(PanelPalette palette) {
+    return PanelCard(
+      palette: palette,
+      emphasized: widget.updateAvailable,
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('PasteHive ${widget.version}'.trim()),
+                Text(
+                  widget.updateAvailable
+                      ? 'A newer version is ready.'
+                      : 'Version, updates and links.',
+                  style: TextStyle(fontSize: 11, color: palette.secondaryLabel),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          PanelButton(
+            label: widget.updateAvailable ? 'See Update' : 'About',
+            palette: palette,
+            style: widget.updateAvailable
+                ? PanelButtonStyle.prominent
+                : PanelButtonStyle.plain,
+            onPressed: widget.onOpenAbout,
+          ),
+        ],
+      ),
     );
   }
 
@@ -337,6 +388,24 @@ class _SettingsViewState extends State<SettingsView> {
               value: _now.readPictures,
               onChanged: (read) =>
                   widget.settings.update(_now.copyWith(readPictures: read)),
+            ),
+          ],
+          if (widget.onClearHistory != null) ...[
+            PanelDivider(palette: palette),
+            Row(
+              children: [
+                const Expanded(child: Text('Delete Everything Not Pinned')),
+                const SizedBox(width: 10),
+                PanelButton(
+                  label: 'Clear History…',
+                  palette: palette,
+                  style: PanelButtonStyle.destructive,
+                  onPressed:
+                      widget.history.entries.any((entry) => !entry.pinned)
+                      ? widget.onClearHistory
+                      : null,
+                ),
+              ],
             ),
           ],
           PanelDivider(palette: palette),

@@ -17,7 +17,7 @@ import 'sync/sync_service.dart';
 import 'update/update_service.dart';
 
 /// Which of the panel's views is showing.
-enum PanelPage { history, sync, about, settings, snippets, shelf }
+enum PanelPage { history, sync, about, settings, snippets, shelf, help }
 
 /// The part of the app that keeps working while no window is on screen: it
 /// records what is copied, carries it to and from the other devices, owns the
@@ -224,7 +224,7 @@ class AppShell {
         onTogglePanel: panel.toggle,
         onOpenSyncSettings: openSyncSettings,
         onPausedChanged: (paused) => history.paused = paused,
-        onClearHistory: history.clearUnpinned,
+        onClearHistory: askToClear,
         onQuit: () => unawaited(quit()),
       ),
     );
@@ -312,6 +312,22 @@ class AppShell {
     put();
     panel.dismiss();
     if (panel.canPaste) _lastPaste = panel.pasteIntoPreviousWindow();
+  }
+
+  /// Whether the user is being asked if the history may be cleared.
+  final ValueNotifier<bool> clearing = ValueNotifier(false);
+
+  /// Shows the list and asks there whether to clear it.
+  void askToClear() {
+    panel.open();
+    page.value = PanelPage.history;
+    clearing.value = history.entries.any((entry) => !entry.pinned);
+  }
+
+  /// What the user answered.
+  void answerClear(bool clear) {
+    clearing.value = false;
+    if (clear) history.clearUnpinned();
   }
 
   void _onDragEntered() {
@@ -598,6 +614,7 @@ class AppShell {
   void _syncTray() => _tray.setPaused(history.paused);
 
   void _onPanelChanged() {
+    if (!panel.isOpen) clearing.value = false;
     if (panel.openCount == _lastOpenCount) return;
     _lastOpenCount = panel.openCount;
     // A fresh visit starts on the list, unless it was opened for settings.
@@ -610,6 +627,7 @@ class AppShell {
   // it. While another view is up nothing can be dropped, as going to the
   // shelf would throw away what is being typed there.
   void _onPageChanged() {
+    if (page.value != PanelPage.history) clearing.value = false;
     final passing =
         page.value == PanelPage.history || page.value == PanelPage.shelf;
     panel.holdOpen = !passing;

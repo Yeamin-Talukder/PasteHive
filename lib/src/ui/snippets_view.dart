@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../snippets/snippets.dart';
 import 'panel_palette.dart';
 import 'panel_surface.dart';
+import 'panel_tabs.dart';
 import 'panel_widgets.dart';
 
 /// The Snippets view: texts saved under a name, to paste again and again.
@@ -20,6 +21,7 @@ class SnippetsView extends StatefulWidget {
     required this.hasMaterial,
     required this.onPick,
     required this.onDone,
+    this.tabs,
     this.newText,
   });
 
@@ -33,6 +35,9 @@ class SnippetsView extends StatefulWidget {
 
   /// Goes back to the clipboard list.
   final VoidCallback onDone;
+
+  /// The tabs of the panel, in place of a heading.
+  final PanelTabsBuilder? tabs;
 
   /// When given, the view starts with a new snippet holding this text.
   final String? newText;
@@ -185,7 +190,12 @@ class _SnippetsViewState extends State<SnippetsView> {
           if (_selected >= _results.length) _selected = 0;
           return Column(
             children: [
-              PanelHeader('Snippets', palette: palette, onDone: widget.onDone),
+              widget.tabs?.call(palette) ??
+                  PanelHeader(
+                    'Snippets',
+                    palette: palette,
+                    onDone: widget.onDone,
+                  ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
                 child: _Field(

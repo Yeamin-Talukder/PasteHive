@@ -180,6 +180,16 @@ class PanelController extends ChangeNotifier {
   /// was working in.
   bool get canPaste => _window.canPaste;
 
+  /// Whether the user still has to allow that, as of when the panel opened.
+  bool get pasteBlocked => _pasteBlocked;
+  bool _pasteBlocked = false;
+
+  /// Closes the panel and takes the user to where they can allow it.
+  void askToAllowPasting() {
+    dismiss();
+    _window.askToAllowPasting();
+  }
+
   /// Hands the keyboard back to the app the user was working in and pastes
   /// the clipboard there.
   Future<bool> pasteIntoPreviousWindow() => _window.pasteIntoPreviousWindow();
@@ -233,6 +243,7 @@ class PanelController extends ChangeNotifier {
     _openCount++;
     _openedAt = _clock();
     _windowOnScreen = true;
+    _pasteBlocked = _window.canPaste && _window.pasteBlocked;
     _backdrop = _window.show(frame);
     notifyListeners();
   }

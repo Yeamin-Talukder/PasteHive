@@ -192,6 +192,7 @@ class SmokeRun {
         PanelPage.settings,
         PanelPage.snippets,
         PanelPage.shelf,
+        PanelPage.help,
       ]) {
         shell.page.value = page;
         await Future<void>.delayed(const Duration(milliseconds: 600));

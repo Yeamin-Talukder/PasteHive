@@ -14,6 +14,7 @@ import '../settings/app_settings.dart';
 import '../text/text_actions.dart';
 import 'panel_palette.dart';
 import 'panel_surface.dart';
+import 'panel_tabs.dart';
 import 'qr_view.dart';
 
 /// The contents of the clipboard panel: a search field and filters over the
@@ -37,7 +38,12 @@ class ClipboardPanel extends StatefulWidget {
     this.onSaveSnippet,
     this.onOpenSnippets,
     this.onOpenShelf,
-    this.shelfCount = 0,
+    this.tabs,
+    this.openingHint,
+    this.onOpenHelp,
+    this.confirmClear,
+    this.onAnswerClear,
+    this.onAllowPasting,
     this.onCopyTogether,
     this.onCopyOneByOne,
     this.waiting = 0,
@@ -45,7 +51,6 @@ class ClipboardPanel extends StatefulWidget {
     this.sync,
     this.onOpenSync,
     this.onOpenAbout,
-    this.onOpenSettings,
     this.updateAvailable = false,
     this.pastesOnSelect = false,
     this.touch = false,
@@ -81,11 +86,24 @@ class ClipboardPanel extends StatefulWidget {
   final ValueChanged<String>? onSaveSnippet;
   final VoidCallback? onOpenSnippets;
 
-  /// Opens the shelf; null leaves its button out.
+  /// Opens the shelf; null where there is none.
   final VoidCallback? onOpenShelf;
 
-  /// How many things are on the shelf.
-  final int shelfCount;
+  /// The tabs above the list; null leaves them out.
+  final PanelTabsBuilder? tabs;
+
+  /// How to open the panel, for an empty list to say; and what opens the
+  /// help from there.
+  final String? openingHint;
+  final VoidCallback? onOpenHelp;
+
+  /// When given, asks whether this many entries may be deleted, and reports
+  /// the answer to [onAnswerClear].
+  final int? confirmClear;
+  final ValueChanged<bool>? onAnswerClear;
+
+  /// Takes the user to where pasting can be allowed; null when it is.
+  final VoidCallback? onAllowPasting;
 
   /// Copies several entries as one. Null leaves marking entries out.
   final ValueChanged<List<ClipboardEntry>>? onCopyTogether;
@@ -106,9 +124,6 @@ class ClipboardPanel extends StatefulWidget {
 
   /// Opens the About view; null leaves its button out.
   final VoidCallback? onOpenAbout;
-
-  /// Opens the settings; null leaves the button out.
-  final VoidCallback? onOpenSettings;
 
   /// Whether a newer version of the app is waiting; marks the About button.
   final bool updateAvailable;
@@ -288,7 +303,9 @@ class _ClipboardPanelState extends State<ClipboardPanel> {
   /// Escape undoes one thing at a time: the preview, then the marks, then the
   /// search, then the filter, and only then closes the panel.
   void _stepBack() {
-    if (_previewing) {
+    if (widget.confirmClear != null) {
+      widget.onAnswerClear?.call(false);
+    } else if (_previewing) {
       setState(() {
         _previewing = false;
         _draft = null;
@@ -477,7 +494,9 @@ class _ClipboardPanelState extends State<ClipboardPanel> {
 
           return Column(
             children: [
+              ?widget.tabs?.call(palette),
               _SearchField(
+                topSpace: widget.tabs == null ? 14 : 0,
                 controller: _search,
                 focusNode: _searchFocus,
                 palette: palette,
@@ -497,6 +516,8 @@ class _ClipboardPanelState extends State<ClipboardPanel> {
                               palette: palette,
                               query: _search.text.trim(),
                               filter: _filter,
+                              openingHint: widget.openingHint,
+                              onOpenHelp: widget.onOpenHelp,
                             )
                           : _buildList(palette, now),
                     ),
@@ -537,7 +558,14 @@ class _ClipboardPanelState extends State<ClipboardPanel> {
                   ],
                 ),
               ),
-              if (marked.isNotEmpty)
+              if (widget.confirmClear case final count?)
+                _ClearBar(
+                  palette: palette,
+                  count: count,
+                  synced: widget.sync?.connected ?? false,
+                  onAnswer: (clear) => widget.onAnswerClear?.call(clear),
+                )
+              else if (marked.isNotEmpty)
                 _MarkedBar(
                   palette: palette,
                   count: marked.length,
@@ -555,7 +583,9 @@ class _ClipboardPanelState extends State<ClipboardPanel> {
                   palette: palette,
                   count: widget.waiting,
                   onStop: widget.onStopWaiting,
-                ),
+                )
+              else if (widget.onAllowPasting case final allow?)
+                _BlockedBar(palette: palette, onAllow: allow),
               _Footer(
                 palette: palette,
                 count: _results.length,
@@ -563,10 +593,6 @@ class _ClipboardPanelState extends State<ClipboardPanel> {
                 sync: widget.sync,
                 onOpenSync: widget.onOpenSync,
                 onOpenAbout: widget.onOpenAbout,
-                onOpenSettings: widget.onOpenSettings,
-                onOpenSnippets: widget.onOpenSnippets,
-                onOpenShelf: widget.onOpenShelf,
-                shelfCount: widget.shelfCount,
                 updateAvailable: widget.updateAvailable,
                 selectVerb: widget.pastesOnSelect ? 'Paste' : 'Copy',
                 showKeyHints: !widget.touch,
@@ -727,11 +753,13 @@ class _Entrance extends StatelessWidget {
 
 class _SearchField extends StatelessWidget {
   const _SearchField({
+    required this.topSpace,
     required this.controller,
     required this.focusNode,
     required this.palette,
   });
 
+  final double topSpace;
   final TextEditingController controller;
   final FocusNode focusNode;
   final PanelPalette palette;
@@ -739,7 +767,7 @@ class _SearchField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
+      padding: EdgeInsets.fromLTRB(14, topSpace, 14, 8),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 38),
         child: DecoratedBox(
@@ -1241,6 +1269,75 @@ class _MarkedBar extends StatelessWidget {
           palette: palette,
           compact: true,
           onPressed: onClear,
+        ),
+      ],
+    );
+  }
+}
+
+/// Asks whether the history may be cleared.
+class _ClearBar extends StatelessWidget {
+  const _ClearBar({
+    required this.palette,
+    required this.count,
+    required this.synced,
+    required this.onAnswer,
+  });
+
+  final PanelPalette palette;
+  final int count;
+
+  /// Whether other devices will clear theirs too.
+  final bool synced;
+  final ValueChanged<bool> onAnswer;
+
+  @override
+  Widget build(BuildContext context) {
+    final entries = count == 1 ? '1 entry' : 'all $count entries';
+    return _Bar(
+      palette: palette,
+      note:
+          'Delete $entries${synced ? ', on connected devices too' : ''}? '
+          'Pinned ones stay. This cannot be undone.',
+      buttons: [
+        PanelButton(
+          label: 'Clear History',
+          palette: palette,
+          style: PanelButtonStyle.destructive,
+          onPressed: () => onAnswer(true),
+        ),
+        PanelButton(
+          label: 'Cancel',
+          palette: palette,
+          onPressed: () => onAnswer(false),
+        ),
+      ],
+    );
+  }
+}
+
+/// Says that macOS is not letting the app paste, and offers the way out.
+class _BlockedBar extends StatelessWidget {
+  const _BlockedBar({required this.palette, required this.onAllow});
+
+  final PanelPalette palette;
+  final VoidCallback onAllow;
+
+  @override
+  Widget build(BuildContext context) {
+    return _Bar(
+      palette: palette,
+      note:
+          'Pasting is not allowed yet, so a click only copies. Switch '
+          'pastehive on in the list that opens. Already on? Switch it off '
+          'and on again.',
+      buttons: [
+        PanelButton(
+          label: 'Allow Pasting…',
+          palette: palette,
+          compact: true,
+          style: PanelButtonStyle.prominent,
+          onPressed: onAllow,
         ),
       ],
     );
@@ -1834,11 +1931,15 @@ class _EmptyState extends StatelessWidget {
     required this.palette,
     required this.query,
     required this.filter,
+    required this.openingHint,
+    required this.onOpenHelp,
   });
 
   final PanelPalette palette;
   final String query;
   final EntryFilter filter;
+  final String? openingHint;
+  final VoidCallback? onOpenHelp;
 
   @override
   Widget build(BuildContext context) {
@@ -1857,8 +1958,10 @@ class _EmptyState extends StatelessWidget {
         : (
             CupertinoIcons.doc_on_clipboard,
             'Nothing Copied Yet',
-            'Copy some text and it shows up here.',
+            'Copy text, a picture or a file in any app and it shows up here. '
+                'Click it to use it again.',
           );
+    final untouched = query.isEmpty && filter == EntryFilter.all;
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 40),
@@ -1877,6 +1980,22 @@ class _EmptyState extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(color: palette.secondaryLabel),
             ),
+            if (untouched && openingHint != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                openingHint!,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: palette.secondaryLabel),
+              ),
+            ],
+            if (untouched && onOpenHelp != null) ...[
+              const SizedBox(height: 16),
+              PanelButton(
+                label: 'Tips and Shortcuts',
+                palette: palette,
+                onPressed: onOpenHelp,
+              ),
+            ],
           ],
         ),
       ),
@@ -1904,10 +2023,6 @@ class _Footer extends StatelessWidget {
     required this.sync,
     required this.onOpenSync,
     required this.onOpenAbout,
-    required this.onOpenSettings,
-    required this.onOpenSnippets,
-    required this.onOpenShelf,
-    required this.shelfCount,
     required this.updateAvailable,
     required this.selectVerb,
     required this.showKeyHints,
@@ -1925,10 +2040,6 @@ class _Footer extends StatelessWidget {
   final SyncSummary? sync;
   final VoidCallback? onOpenSync;
   final VoidCallback? onOpenAbout;
-  final VoidCallback? onOpenSettings;
-  final VoidCallback? onOpenSnippets;
-  final VoidCallback? onOpenShelf;
-  final int shelfCount;
   final bool updateAvailable;
 
   @override
@@ -1964,37 +2075,6 @@ class _Footer extends StatelessWidget {
               )
             else
               const SizedBox(width: 6),
-            if (onOpenShelf != null) ...[
-              const SizedBox(width: 4),
-              PanelIconButton(
-                // Filled while there is something on it.
-                icon: shelfCount > 0
-                    ? CupertinoIcons.tray_fill
-                    : CupertinoIcons.tray,
-                label: shelfCount > 0 ? 'Shelf ($shelfCount)' : 'Shelf',
-                palette: palette,
-                size: 26,
-                onPressed: onOpenShelf!,
-              ),
-            ],
-            if (onOpenSnippets != null) ...[
-              const SizedBox(width: 4),
-              PanelIconButton(
-                icon: CupertinoIcons.bookmark,
-                label: 'Snippets',
-                palette: palette,
-                size: 26,
-                onPressed: onOpenSnippets!,
-              ),
-            ],
-            if (onOpenSettings != null)
-              PanelIconButton(
-                icon: CupertinoIcons.gear,
-                label: 'Settings',
-                palette: palette,
-                size: 26,
-                onPressed: onOpenSettings!,
-              ),
             if (onOpenAbout != null) ...[
               const SizedBox(width: 4),
               // A dot when a newer version is waiting; the label says so too.

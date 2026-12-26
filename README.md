@@ -109,6 +109,14 @@ other on your Wi-Fi or wired network and talk directly, encrypted.
   out makes a copy. Taking one off the shelf never deletes it.
 - The shelf is still there after a restart. It is not synced.
 
+**Easy to find your way around**
+
+- Clipboard, Shelf and Snippets are tabs at the top of the panel. Next to them,
+  **?** shows tips and every shortcut.
+- Clear History asks before it deletes anything.
+- On a Mac, the panel says when pasting has not been allowed yet, with a
+  button that opens the right page of System Settings.
+
 **Text tools, in the preview**
 
 - Change the case, trim spaces, join lines, tidy JSON, or take the trackers
@@ -136,7 +144,7 @@ other on your Wi-Fi or wired network and talk directly, encrypted.
 - Opens when the pointer rests at the top middle of any screen, or with
   Ctrl+Alt+V (Control-Option-V on a Mac) from any app. The edge and the
   shortcut can be changed or switched off in **Settings**, the gear at the
-  bottom of the panel. Closes when the pointer leaves, on Esc, or when you
+  top of the panel. Closes when the pointer leaves, on Esc, or when you
   click elsewhere.
 - Picking an entry pastes it straight into the app you were working in.
 - Light and dark appearance, an opaque fallback when more contrast is
@@ -144,11 +152,11 @@ other on your Wi-Fi or wired network and talk directly, encrypted.
 
 **About and updates**
 
-- The ⓘ button at the bottom of the panel opens **About**: the version you
+- **About**, at the end of Settings (on a phone, the ⓘ button), shows: the version you
   are running, the developer, and links to the website, the source code, the
   issue tracker and the license.
 - PasteHive looks for a newer release once a day (it can be switched off) and
-  marks the ⓘ button when there is one. **Download and Install** fetches it,
+  marks the Settings button (on a phone, ⓘ) when there is one. **Download and Install** fetches it,
   checks it against the release's published checksum, and installs it:
   Windows and macOS replace the app and start it again, Android hands the
   download to the system installer. Nothing is installed without you pressing
@@ -261,13 +269,15 @@ Things to know:
 | Ctrl+Alt+N (Control-Option-N) | Paste the next of the marked entries, from any app |
 | Ctrl+S (Cmd+S) | Save the selected text as a snippet |
 | Ctrl+D (Cmd+D) | Open the shelf |
+| Ctrl+, (Cmd+,) | Open the settings |
+| Ctrl+/ (Cmd+/) | Show tips and shortcuts |
 | Ctrl+O (Cmd+O) | Open the snippets; there, Ctrl+N makes one and Ctrl+E edits one |
 | Space | Preview the selected entry (while the search field is empty) |
 | Tab / Shift+Tab | Next / previous filter |
 | Delete | Delete the selected entry (while the search field is empty) |
 | Ctrl+Z (Cmd+Z) | Bring back the entry just deleted |
 | Ctrl+P (Cmd+P) | Pin or unpin the selected entry |
-| Esc | Close the preview, clear the marks, the search and the filter, then close |
+| Esc | Go back to the list; there, close the preview, clear the marks, the search and the filter, then close |
 
 Windows does not deliver a paste to a program running as administrator, so
 nothing is pasted there; the entry is still on the clipboard.

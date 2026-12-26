@@ -307,6 +307,12 @@ class NoPanelWindow implements PanelWindowPort {
   bool get canPaste => false;
 
   @override
+  bool get pasteBlocked => false;
+
+  @override
+  void askToAllowPasting() {}
+
+  @override
   Future<bool> pasteIntoPreviousWindow() async => false;
 
   @override

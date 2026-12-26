@@ -5,6 +5,7 @@
 /// in `ports.dart` instead.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui';
@@ -385,12 +386,7 @@ class NativePanelWindow implements PanelWindowPort {
       // Take them to the switch once per launch; meanwhile the entry is on
       // the clipboard and can be pasted by hand.
       if (!_askedForAccessibility) {
-        _askedForAccessibility = true;
-        // Asking puts this app in the list; opening the list as well covers
-        // an app that was turned down before, which macOS does not ask
-        // about again.
-        macos.requestSendKeys();
-        await macos.openAccessibilitySettings();
+        askToAllowPasting();
       }
       lastPasteSent = false;
       return false;
@@ -412,6 +408,20 @@ class NativePanelWindow implements PanelWindowPort {
   }
 
   bool _askedForAccessibility = false;
+
+  @override
+  bool get pasteBlocked => Platform.isMacOS && !macos.canSendKeys();
+
+  @override
+  void askToAllowPasting() {
+    if (!Platform.isMacOS) return;
+    _askedForAccessibility = true;
+    // Asking puts this app in the list; opening the list as well covers an
+    // app that was turned down before, which macOS does not ask about again.
+    macos.requestSendKeys();
+    unawaited(macos.openAccessibilitySettings());
+  }
+
   @override
   void Function() watchBlur(void Function() onBlur) {
     final window = _window;
@@ -499,7 +509,7 @@ class NativeTray implements TrayPort {
       _syncChecks();
     }, checkbox: true);
     _addLoginItem();
-    _addItem('Clear History', actions.onClearHistory);
+    _addItem('Clear History…', actions.onClearHistory);
     menu.addSeparator();
     _addItem('Quit PasteHive', actions.onQuit);
 

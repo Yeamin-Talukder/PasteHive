@@ -150,6 +150,13 @@ abstract interface class PanelWindowPort {
   /// Whether [pasteIntoPreviousWindow] can work here.
   bool get canPaste;
 
+  /// Whether the system is keeping this app from pasting until the user
+  /// allows it.
+  bool get pasteBlocked;
+
+  /// Takes the user to where they can allow it.
+  void askToAllowPasting();
+
   /// Hands the keyboard back to the window the user was working in before
   /// the panel opened and pastes the clipboard there. Returns false when
   /// that could not be done; the clipboard keeps what was put on it either

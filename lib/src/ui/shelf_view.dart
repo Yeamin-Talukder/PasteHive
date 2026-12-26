@@ -11,6 +11,7 @@ import '../history/clipboard_entry.dart' show pathStyleOf;
 import '../shelf/shelf.dart';
 import 'panel_palette.dart';
 import 'panel_surface.dart';
+import 'panel_tabs.dart';
 import 'panel_widgets.dart';
 
 /// The Shelf: files and texts dragged onto the panel, to drag somewhere else
@@ -24,6 +25,7 @@ class ShelfView extends StatefulWidget {
     required this.onDragOut,
     required this.onPick,
     required this.onDone,
+    this.tabs,
   });
 
   final Shelf shelf;
@@ -42,6 +44,9 @@ class ShelfView extends StatefulWidget {
 
   /// Goes back to the clipboard list.
   final VoidCallback onDone;
+
+  /// The tabs of the panel, in place of a heading.
+  final PanelTabsBuilder? tabs;
 
   @override
   State<ShelfView> createState() => _ShelfViewState();
@@ -176,7 +181,12 @@ class _ShelfViewState extends State<ShelfView> {
             final dropping = widget.dropping.value;
             return Column(
               children: [
-                PanelHeader('Shelf', palette: palette, onDone: widget.onDone),
+                widget.tabs?.call(palette) ??
+                    PanelHeader(
+                      'Shelf',
+                      palette: palette,
+                      onDone: widget.onDone,
+                    ),
                 Expanded(
                   child: Container(
                     margin: const EdgeInsets.fromLTRB(10, 0, 10, 10),

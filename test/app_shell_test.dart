@@ -254,15 +254,25 @@ void main() {
       expect(texts(), ['public', 'already there']);
     });
 
-    test('clearing keeps pinned entries', () async {
-      await buildShell().start();
+    test('clearing keeps pinned entries, and waits for a yes', () async {
+      final shell = buildShell();
+      await shell.start();
       clipboard.copyFromElsewhere('keep me');
       await pumpEventQueue();
       history.togglePin(history.entries.first.id);
 
       tray.actions!.onClearHistory();
+      expect(panel.isOpen, isTrue);
+      expect(shell.clearing.value, isTrue);
+      shell.answerClear(false);
+      expect(texts(), ['keep me', 'already there']);
 
+      tray.actions!.onClearHistory();
+      shell.answerClear(true);
       expect(texts(), ['keep me']);
+      // With nothing left to delete there is nothing to ask.
+      tray.actions!.onClearHistory();
+      expect(shell.clearing.value, isFalse);
     });
 
     test('quitting saves first, then takes the icon down', () async {
