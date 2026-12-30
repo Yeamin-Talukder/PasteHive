@@ -136,6 +136,21 @@ class SmokeRun {
   /// picture.
   final GlobalKey captureKey;
 
+  /// Opens the shared page as a phone would.
+  Future<String> _tryShare() async {
+    final url = shell.sharing?.url;
+    if (url == null) return 'no address: ${shell.sharing?.problem}';
+    final client = HttpClient();
+    try {
+      final response = await (await client.getUrl(Uri.parse(url))).close();
+      final length = (await response.toList()).fold(0, (n, b) => n + b.length);
+      return '${response.statusCode}, $length bytes';
+    } finally {
+      client.close(force: true);
+      await shell.sharing?.stop();
+    }
+  }
+
   Future<void> run() async {
     final report = <String, Object?>{
       'platform': Platform.operatingSystem,
@@ -192,12 +207,17 @@ class SmokeRun {
         PanelPage.settings,
         PanelPage.snippets,
         PanelPage.shelf,
+        PanelPage.share,
         PanelPage.help,
       ]) {
+        if (page == PanelPage.share) {
+          shell.shareWithPhone(shell.shelf!.items);
+        }
         shell.page.value = page;
         await Future<void>.delayed(const Duration(milliseconds: 600));
         report['${page.name}Picture'] = await _savePicture('-${page.name}');
       }
+      report['share'] = await _tryShare();
       shell.page.value = PanelPage.history;
       report['takesDrops'] = drags.isActive;
       report['shortcut'] = _tryShortcut();

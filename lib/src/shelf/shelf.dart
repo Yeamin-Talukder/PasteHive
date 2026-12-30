@@ -147,9 +147,12 @@ class Shelf extends ChangeNotifier {
   }
 
   /// Takes one item off the shelf. The file itself is not touched.
-  void remove(String id) => _commit([
+  void remove(String id) => removeAll({id});
+
+  /// Takes several off at once.
+  void removeAll(Set<String> ids) => _commit([
     for (final item in _items)
-      if (item.id != id) item,
+      if (!ids.contains(item.id)) item,
   ]);
 
   void clear() => _commit(const []);

@@ -124,6 +124,13 @@ class HelpView extends StatelessWidget {
                                     'them out again wherever you need them.',
                           null,
                         ),
+                        ('Select several', mac ? '⌘ click' : 'Ctrl+click'),
+                        ('Select all', command('A')),
+                        (
+                          'Share with a Phone shows a code. Scan it with the '
+                              'camera, and the files open in its browser.',
+                          null,
+                        ),
                       ]),
                     ..._section(palette, 'Getting Around', [
                       if (open.isNotEmpty)

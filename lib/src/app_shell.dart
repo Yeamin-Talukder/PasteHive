@@ -11,13 +11,14 @@ import 'history/image_vault.dart';
 import 'platform/ports.dart';
 import 'settings/app_settings.dart';
 import 'shelf/shelf.dart';
+import 'share/phone_share.dart';
 import 'shell/panel_controller.dart';
 import 'snippets/snippets.dart';
 import 'sync/sync_service.dart';
 import 'update/update_service.dart';
 
 /// Which of the panel's views is showing.
-enum PanelPage { history, sync, about, settings, snippets, shelf, help }
+enum PanelPage { history, sync, about, settings, snippets, shelf, help, share }
 
 /// The part of the app that keeps working while no window is on screen: it
 /// records what is copied, carries it to and from the other devices, owns the
@@ -120,6 +121,10 @@ class AppShell {
   /// Things put down to be dragged somewhere else; null where the app has no
   /// shelf. Needs [drags].
   Shelf? shelf;
+
+  /// Lets a phone open things from the shelf in its browser; null where the
+  /// app does not offer it.
+  PhoneShare? sharing;
 
   /// Whether the saved history is encrypted; for the settings to say.
   bool historyEncrypted = false;
@@ -360,11 +365,19 @@ class AppShell {
     return started;
   }
 
-  /// Pastes something from the shelf, as [copy] does with an entry.
-  void copyFromShelf(ShelfItem item) {
-    final file = item.file;
-    if (file == null) return copyText(item.text!);
-    _finishCopy(() => _putFiles([file]));
+  /// Pastes things from the shelf, as [copy] does with an entry: the files
+  /// among them, or the texts when there are none.
+  void copyFromShelf(List<ShelfItem> items) {
+    final files = [for (final item in items) ?item.file];
+    if (files.isNotEmpty) return _finishCopy(() => _putFiles(files));
+    final texts = [for (final item in items) ?item.text];
+    if (texts.isNotEmpty) copyText(texts.join('\n'));
+  }
+
+  /// Shares [items] with a phone and shows the code to scan.
+  void shareWithPhone(List<ShelfItem> items) {
+    unawaited(sharing?.start(items));
+    page.value = PanelPage.share;
   }
 
   void _putFiles(List<String> files) {
@@ -600,6 +613,7 @@ class AppShell {
       ..onRemoved = null
       ..onRestored = null
       ..onCleared = null;
+    await sharing?.stop();
     await sync.shutdown();
     panel.stop();
     await history.flush();

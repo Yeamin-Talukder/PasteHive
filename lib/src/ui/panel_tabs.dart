@@ -16,6 +16,7 @@ class PanelTabs extends StatelessWidget {
     required this.current,
     required this.onOpen,
     this.shelfCount,
+    this.isSharing = false,
     this.hasSnippets = false,
     this.hasSettings = false,
     this.updateAvailable = false,
@@ -27,6 +28,9 @@ class PanelTabs extends StatelessWidget {
 
   /// How many things are on the shelf; null when there is no shelf.
   final int? shelfCount;
+
+  /// Whether files are being shared, which should not go unnoticed.
+  final bool isSharing;
   final bool hasSnippets;
   final bool hasSettings;
 
@@ -65,6 +69,22 @@ class PanelTabs extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
+          if (isSharing)
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: palette.accent,
+                shape: BoxShape.circle,
+              ),
+              child: IconTheme(
+                data: const IconThemeData(color: Color(0xFFFFFFFF)),
+                child: PanelIconButton(
+                  icon: CupertinoIcons.qrcode,
+                  label: 'Sharing with a phone. Show the code',
+                  palette: palette,
+                  onPressed: () => onOpen(PanelPage.share),
+                ),
+              ),
+            ),
           PanelIconButton(
             icon: CupertinoIcons.question_circle,
             label: 'Tips and Shortcuts',

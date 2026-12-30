@@ -27,7 +27,10 @@ void main() {
             log.add('drag ${items.map((item) => item.title).join(', ')}');
             return dragStarts;
           },
-          onPick: (item) => log.add('pick ${item.title}'),
+          onPick: (items) =>
+              log.add('pick ${items.map((item) => item.title).join(', ')}'),
+          onShare: (items) =>
+              log.add('share ${items.map((item) => item.title).join(', ')}'),
           onDone: () => log.add('done'),
         ),
       ),
@@ -113,6 +116,80 @@ void main() {
     expect(log.last, isNot(contains('one')));
     expect(log.last, isNot(contains('not there')));
     expect(log.last, contains('lib'));
+  });
+
+  testWidgets('several can be ticked, then dragged, shared, pasted or taken '
+      'off together', (tester) async {
+    for (final text in ['four', 'three', 'two', 'one']) {
+      await put(tester, text: text);
+    }
+    await pumpView(tester);
+    Finder tick(String title) => find.bySemanticsLabel('Select $title');
+    await tester.tap(tick('one'));
+    await tester.pump();
+    // From then on a click ticks instead of pasting.
+    await tester.tap(find.text('three'), kind: PointerDeviceKind.mouse);
+    await tester.pump();
+    expect(find.text('2 of 4 selected'), findsOneWidget);
+    expect(log, isEmpty);
+
+    await tester.tap(find.text('Share with a Phone'));
+    await tester.drag(
+      find.text('three'),
+      const Offset(40, 0),
+      kind: PointerDeviceKind.mouse,
+    );
+    // One that is not ticked goes alone.
+    await tester.drag(
+      find.text('two'),
+      const Offset(40, 0),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(log, [
+      'share one, three',
+      'drag one, three',
+      'drag two',
+      'pick one, three',
+    ]);
+
+    await tester.tap(find.text('Take Off'));
+    await tester.pump();
+    expect(shelf.items.map((item) => item.title), ['two', 'four']);
+    await tester.tap(find.text('Undo'));
+    await tester.pump();
+    expect(shelf.items, hasLength(4));
+  });
+
+  testWidgets('ticks with the keyboard too', (tester) async {
+    for (final text in ['four', 'three', 'two', 'one']) {
+      await put(tester, text: text);
+    }
+    await pumpView(tester);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.tap(find.text('two'), kind: PointerDeviceKind.mouse);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.tap(find.text('four'), kind: PointerDeviceKind.mouse);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pump();
+    expect(find.text('3 of 4 selected'), findsOneWidget);
+    // Escape lets go of the selection first, and only then leaves.
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(find.textContaining('selected'), findsNothing);
+    expect(log, isEmpty);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(find.text('4 of 4 selected'), findsOneWidget);
+    await tester.tap(find.text('Select None'));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    expect(find.text('1 of 4 selected'), findsOneWidget);
   });
 
   testWidgets('a file that is gone cannot be dragged or pasted', (

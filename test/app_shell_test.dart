@@ -138,12 +138,12 @@ void main() {
       expect(drags.dragged.single.text, isNull);
       drags.end();
 
-      shell.copyFromShelf(shelf.items.first);
+      shell.copyFromShelf([shelf.items.first]);
       await shell.pasted;
       expect(clipboard.writtenFiles, [
         ['/somewhere/a.txt'],
       ]);
-      shell.copyFromShelf(shelf.items.last);
+      shell.copyFromShelf([shelf.items.last]);
       await shell.pasted;
       expect(clipboard.written, ['one']);
       expect(window.pasteCount, 2);

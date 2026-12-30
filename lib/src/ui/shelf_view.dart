@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart' show ValueListenable;
@@ -26,6 +27,9 @@ class ShelfView extends StatefulWidget {
     required this.onPick,
     required this.onDone,
     this.tabs,
+    this.onShare,
+    this.sharing = 0,
+    this.onShowSharing,
   });
 
   final Shelf shelf;
@@ -39,8 +43,15 @@ class ShelfView extends StatefulWidget {
   /// Starts dragging these out of the panel. Returns false when it cannot.
   final bool Function(List<ShelfItem> items) onDragOut;
 
-  /// Pastes an item into the app the user was working in.
-  final ValueChanged<ShelfItem> onPick;
+  /// Pastes these into the app the user was working in.
+  final ValueChanged<List<ShelfItem>> onPick;
+
+  /// Lets a phone open these in its browser; null where that is not offered.
+  final ValueChanged<List<ShelfItem>>? onShare;
+
+  /// How many things are being shared now, and how to get to them.
+  final int sharing;
+  final VoidCallback? onShowSharing;
 
   /// Goes back to the clipboard list.
   final VoidCallback onDone;
@@ -58,6 +69,10 @@ class _ShelfViewState extends State<ShelfView> {
 
   final _scroll = ScrollController();
   int _selected = 0;
+
+  /// What is ticked, by id, and the row a range of ticks starts from.
+  final Set<String> _marked = {};
+  int _anchor = 0;
 
   /// The shelf as it was before something was taken off, to undo that.
   List<ShelfItem>? _before;
@@ -79,22 +94,79 @@ class _ShelfViewState extends State<ShelfView> {
 
   List<ShelfItem> get _items => widget.shelf.items;
 
+  List<ShelfItem> get _markedItems => [
+    for (final item in _items)
+      if (_marked.contains(item.id)) item,
+  ];
+
+  void _toggle(int index) => setState(() {
+    final id = _items[index].id;
+    if (!_marked.remove(id)) _marked.add(id);
+    _anchor = _selected = index;
+  });
+
+  /// Ticks everything from the last row touched to this one.
+  void _markTo(int index) => setState(() {
+    final from = math.min(_anchor, _items.length - 1);
+    for (var i = math.min(from, index); i <= math.max(from, index); i++) {
+      _marked.add(_items[i].id);
+    }
+    _selected = index;
+  });
+
+  void _markAll() => setState(() {
+    _marked.addAll([for (final item in _items) item.id]);
+  });
+
+  void _click(int index) {
+    final keyboard = HardwareKeyboard.instance;
+    if (keyboard.isShiftPressed) {
+      _markTo(index);
+    } else if (keyboard.isControlPressed ||
+        keyboard.isMetaPressed ||
+        // Once something is ticked, a click goes on ticking.
+        _marked.isNotEmpty) {
+      _toggle(index);
+    } else {
+      _pick([_items[index]]);
+    }
+  }
+
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
     final keyboard = HardwareKeyboard.instance;
     final command = keyboard.isControlPressed || keyboard.isMetaPressed;
     final item = _selected < _items.length ? _items[_selected] : null;
-    if (key == LogicalKeyboardKey.arrowDown) {
-      _select(_selected + 1);
-    } else if (key == LogicalKeyboardKey.arrowUp) {
-      _select(_selected - 1);
+    final marked = _markedItems;
+    if (key == LogicalKeyboardKey.arrowDown ||
+        key == LogicalKeyboardKey.arrowUp) {
+      final next = _selected + (key == LogicalKeyboardKey.arrowDown ? 1 : -1);
+      if (keyboard.isShiftPressed && _items.isNotEmpty) {
+        if (_marked.isEmpty) _anchor = _selected;
+        _markTo(next.clamp(0, _items.length - 1));
+      }
+      _select(next);
+    } else if (key == LogicalKeyboardKey.space) {
+      if (item != null) _toggle(_selected);
+    } else if (command && key == LogicalKeyboardKey.keyA) {
+      _markAll();
     } else if (key == LogicalKeyboardKey.enter ||
         key == LogicalKeyboardKey.numpadEnter) {
-      if (item != null) _pick(item);
+      if (marked.isNotEmpty) {
+        _pick(marked);
+      } else if (item != null) {
+        _pick([item]);
+      }
     } else if (key == LogicalKeyboardKey.delete ||
         key == LogicalKeyboardKey.backspace) {
-      if (item != null) _remove(item);
+      if (marked.isNotEmpty) {
+        _remove(marked);
+      } else if (item != null) {
+        _remove([item]);
+      }
+    } else if (key == LogicalKeyboardKey.escape && marked.isNotEmpty) {
+      setState(_marked.clear);
     } else if (key == LogicalKeyboardKey.escape) {
       widget.onDone();
     } else if (command && key == LogicalKeyboardKey.keyZ && _before != null) {
@@ -119,13 +191,18 @@ class _ShelfViewState extends State<ShelfView> {
     }
   }
 
-  void _pick(ShelfItem item) {
-    if (!widget.shelf.isMissing(item)) widget.onPick(item);
+  void _pick(List<ShelfItem> items) {
+    final there = _together(items);
+    if (there.isNotEmpty) widget.onPick(there);
   }
 
-  void _remove(ShelfItem item) {
-    _offerUndo('Took “${item.title}” off the shelf');
-    widget.shelf.remove(item.id);
+  void _remove(List<ShelfItem> items) {
+    _offerUndo(
+      items.length == 1
+          ? 'Took “${items.single.title}” off the shelf'
+          : 'Took ${items.length} off the shelf',
+    );
+    widget.shelf.removeAll({for (final item in items) item.id});
   }
 
   void _clear() {
@@ -152,13 +229,15 @@ class _ShelfViewState extends State<ShelfView> {
     setState(() => _before = null);
   }
 
-  /// What dragging everything takes along. Files and texts cannot be dropped
-  /// in one go, so with both on the shelf it is the files.
-  List<ShelfItem> get _together {
-    final there = [
-      for (final item in _items)
-        if (!widget.shelf.isMissing(item)) item,
-    ];
+  List<ShelfItem> _present(List<ShelfItem> items) => [
+    for (final item in items)
+      if (!widget.shelf.isMissing(item)) item,
+  ];
+
+  /// What dragging or pasting [items] takes along. Files and texts cannot be
+  /// dropped in one go, so with both among them it is the files.
+  List<ShelfItem> _together(List<ShelfItem> items) {
+    final there = _present(items);
     final files = [
       for (final item in there)
         if (item.file != null) item,
@@ -178,6 +257,8 @@ class _ShelfViewState extends State<ShelfView> {
           listenable: Listenable.merge([widget.shelf, widget.dropping]),
           builder: (context, _) {
             if (_selected >= _items.length) _selected = 0;
+            final ids = {for (final item in _items) item.id};
+            _marked.removeWhere((id) => !ids.contains(id));
             final dropping = widget.dropping.value;
             return Column(
               children: [
@@ -187,6 +268,8 @@ class _ShelfViewState extends State<ShelfView> {
                       palette: palette,
                       onDone: widget.onDone,
                     ),
+                if (widget.sharing > 0 && widget.onShowSharing != null)
+                  _buildSharing(palette),
                 Expanded(
                   child: Container(
                     margin: const EdgeInsets.fromLTRB(10, 0, 10, 10),
@@ -230,15 +313,48 @@ class _ShelfViewState extends State<ShelfView> {
       item: item,
       missing: missing,
       selected: index == _selected,
+      marked: _marked.contains(item.id),
       palette: palette,
       onHover: () {
         if (_selected != index) setState(() => _selected = index);
       },
-      onPick: () => _pick(item),
-      onDragOut: () => !missing && widget.onDragOut([item]),
-      onRemove: () => _remove(item),
+      onPick: () => _click(index),
+      onToggle: () => _toggle(index),
+      onDragOut: () {
+        // A ticked row takes the others along.
+        final along = _together(
+          _marked.contains(item.id) ? _markedItems : [item],
+        );
+        return along.isNotEmpty && widget.onDragOut(along);
+      },
+      onRemove: () => _remove([item]),
     );
   }
+
+  /// Says that files are being shared, with a way to the code.
+  Widget _buildSharing(PanelPalette palette) => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+    child: Row(
+      children: [
+        Icon(CupertinoIcons.device_phone_portrait, color: palette.accent),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            widget.sharing == 1
+                ? 'Sharing one item with a phone'
+                : 'Sharing ${widget.sharing} items with a phone',
+            style: TextStyle(fontSize: 12, color: palette.secondaryLabel),
+          ),
+        ),
+        PanelButton(
+          label: 'Show Code',
+          palette: palette,
+          compact: true,
+          onPressed: widget.onShowSharing,
+        ),
+      ],
+    ),
+  );
 
   Widget _buildEmpty(PanelPalette palette, bool dropping) {
     return Center(
@@ -273,7 +389,10 @@ class _ShelfViewState extends State<ShelfView> {
   Widget _buildFooter(PanelPalette palette) {
     final undoable = _before != null;
     final problem = widget.shelf.problem;
-    final together = _together;
+    final marked = _markedItems;
+    final chosen = marked.isEmpty ? _items : marked;
+    final together = _together(chosen);
+    final present = _present(chosen);
     return Container(
       width: double.infinity,
       constraints: const BoxConstraints(minHeight: 44),
@@ -281,47 +400,97 @@ class _ShelfViewState extends State<ShelfView> {
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: palette.separator)),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (together.length > 1) ...[
-            _DragHandle(
-              onDragOut: () => widget.onDragOut(together),
-              child: _AllHandle(
-                label: together.length == _items.length
-                    ? 'Drag All ${together.length}'
-                    : 'Drag ${together.length} Files',
-                palette: palette,
+          if (undoable || problem != null || _items.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 7),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        undoable
+                            ? _takenOff
+                            : problem ??
+                                  (marked.isEmpty
+                                      ? 'Tick the ones you want, or use all '
+                                            'of them'
+                                      : '${marked.length} of ${_items.length} '
+                                            'selected'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: undoable || problem == null
+                              ? palette.secondaryLabel
+                              : palette.danger,
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (undoable)
+                    PanelButton(
+                      label: 'Undo',
+                      palette: palette,
+                      compact: true,
+                      onPressed: _undo,
+                    )
+                  else if (marked.length < _items.length)
+                    PanelButton(
+                      label: 'Select All',
+                      palette: palette,
+                      compact: true,
+                      onPressed: _markAll,
+                    )
+                  else
+                    PanelButton(
+                      label: 'Select None',
+                      palette: palette,
+                      compact: true,
+                      onPressed: () => setState(_marked.clear),
+                    ),
+                ],
               ),
             ),
-            const SizedBox(width: 10),
-          ],
-          Expanded(
-            child: Semantics(
-              liveRegion: true,
-              child: Text(
-                undoable ? _takenOff : problem ?? '',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11,
-                  color: undoable ? palette.secondaryLabel : palette.danger,
+          if (_items.isNotEmpty)
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (widget.onShare != null)
+                  PanelButton(
+                    label: 'Share with a Phone',
+                    icon: CupertinoIcons.qrcode,
+                    palette: palette,
+                    style: PanelButtonStyle.prominent,
+                    compact: true,
+                    onPressed: present.isEmpty
+                        ? null
+                        : () => widget.onShare!(present),
+                  ),
+                if (together.length > 1)
+                  _DragHandle(
+                    onDragOut: () => widget.onDragOut(together),
+                    child: _AllHandle(
+                      label: together.length == _items.length
+                          ? 'Drag All ${together.length}'
+                          : together.first.file == null
+                          ? 'Drag ${together.length}'
+                          : 'Drag ${together.length} Files',
+                      palette: palette,
+                    ),
+                  ),
+                PanelButton(
+                  label: marked.isEmpty ? 'Clear Shelf' : 'Take Off',
+                  palette: palette,
+                  compact: true,
+                  onPressed: marked.isEmpty ? _clear : () => _remove(marked),
                 ),
-              ),
-            ),
-          ),
-          if (undoable)
-            PanelButton(
-              label: 'Undo',
-              palette: palette,
-              compact: true,
-              onPressed: _undo,
-            )
-          else if (_items.isNotEmpty)
-            PanelButton(
-              label: 'Clear Shelf',
-              palette: palette,
-              compact: true,
-              onPressed: _clear,
+              ],
             ),
         ],
       ),
@@ -419,9 +588,11 @@ class _ShelfRow extends StatelessWidget {
     required this.item,
     required this.missing,
     required this.selected,
+    required this.marked,
     required this.palette,
     required this.onHover,
     required this.onPick,
+    required this.onToggle,
     required this.onDragOut,
     required this.onRemove,
   });
@@ -429,9 +600,11 @@ class _ShelfRow extends StatelessWidget {
   final ShelfItem item;
   final bool missing;
   final bool selected;
+  final bool marked;
   final PanelPalette palette;
   final VoidCallback onHover;
   final VoidCallback onPick;
+  final VoidCallback onToggle;
   final bool Function() onDragOut;
   final VoidCallback onRemove;
 
@@ -450,13 +623,19 @@ class _ShelfRow extends StatelessWidget {
       cursor: missing ? MouseCursor.defer : SystemMouseCursors.grab,
       onHover: (_) => onHover(),
       child: Container(
-        padding: const EdgeInsets.only(left: 8, right: 8),
+        padding: const EdgeInsets.only(right: 8),
         decoration: BoxDecoration(
           color: selected ? palette.rowSelected : null,
           borderRadius: BorderRadius.circular(12),
         ),
         child: Row(
           children: [
+            _Tick(
+              title: item.title,
+              marked: marked,
+              palette: palette,
+              onTap: onToggle,
+            ),
             Expanded(
               child: Semantics(
                 button: true,
@@ -515,6 +694,49 @@ class _ShelfRow extends StatelessWidget {
                 onPressed: onRemove,
               ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The circle in front of a row that selects it.
+class _Tick extends StatelessWidget {
+  const _Tick({
+    required this.title,
+    required this.marked,
+    required this.palette,
+    required this.onTap,
+  });
+
+  final String title;
+  final bool marked;
+  final PanelPalette palette;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      checked: marked,
+      label: 'Select $title',
+      onTap: onTap,
+      excludeSemantics: true,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: SizedBox(
+            width: 36,
+            height: double.infinity,
+            child: Icon(
+              marked
+                  ? CupertinoIcons.checkmark_circle_fill
+                  : CupertinoIcons.circle,
+              size: 19,
+              color: marked ? palette.accent : palette.secondaryLabel,
+            ),
+          ),
         ),
       ),
     );

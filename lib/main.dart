@@ -19,6 +19,7 @@ import 'src/platform/native_ports.dart';
 import 'src/platform/picture_text.dart';
 import 'src/platform/ports.dart';
 import 'src/settings/app_settings.dart';
+import 'src/share/phone_share.dart';
 import 'src/shelf/shelf.dart';
 import 'src/shell/panel_controller.dart';
 import 'src/snippets/snippets.dart';
@@ -166,7 +167,17 @@ Future<void> main() async {
     ..trace = trace
     ..historyEncrypted = encrypted
     ..snippets = snippets
-    ..shelf = drags.isSupported ? shelf : null;
+    ..shelf = drags.isSupported ? shelf : null
+    // A self-check shows a code for an address nobody can reach but itself.
+    ..sharing = PhoneShare(
+      name: () {
+        final chosen = shell.sync.deviceName;
+        return chosen.isEmpty ? Platform.localHostname : chosen;
+      },
+      findAddresses: checking
+          ? () async => const [(network: 'Wi-Fi', address: '127.0.0.1')]
+          : systemAddresses,
+    );
   shell.openLink = openLinkOnDesktop;
   shell.updates = UpdateService(
     currentVersion: await runningVersion(),

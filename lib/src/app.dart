@@ -50,6 +50,8 @@ class ClipboardApp extends StatelessWidget {
         dropping: shell.dropping,
         onDragOut: shell.dragOut,
         onCopyFromShelf: shell.copyFromShelf,
+        sharing: shell.sharing,
+        onShare: shell.shareWithPhone,
         buildSettings: shell.settings == null ? null : _buildSettings,
       ),
     );

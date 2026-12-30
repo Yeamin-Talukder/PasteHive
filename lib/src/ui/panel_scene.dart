@@ -18,8 +18,10 @@ import 'clipboard_panel.dart';
 import 'help_view.dart';
 import 'panel_palette.dart';
 import 'panel_tabs.dart';
+import 'share_view.dart';
 import 'shelf_view.dart';
 import '../settings/app_settings.dart';
+import '../share/phone_share.dart';
 import '../shelf/shelf.dart';
 import 'glass_shell.dart';
 import '../snippets/snippets.dart';
@@ -69,6 +71,8 @@ class PanelScene extends StatefulWidget {
     this.dropping,
     this.onDragOut,
     this.onCopyFromShelf,
+    this.sharing,
+    this.onShare,
     this.prepareBackdrop = _blur,
     this.clock = DateTime.now,
   });
@@ -109,7 +113,11 @@ class PanelScene extends StatefulWidget {
   final Shelf? shelf;
   final ValueListenable<bool>? dropping;
   final bool Function(List<ShelfItem>)? onDragOut;
-  final ValueChanged<ShelfItem>? onCopyFromShelf;
+  final ValueChanged<List<ShelfItem>>? onCopyFromShelf;
+
+  /// Sharing with a phone, and what starts it; null leaves it out.
+  final PhoneShare? sharing;
+  final ValueChanged<List<ShelfItem>>? onShare;
 
   /// What the user has chosen, for the help to go by.
   final SettingsController? settings;
@@ -326,6 +334,7 @@ class _PanelSceneState extends State<PanelScene>
         updates,
         widget.waiting,
         widget.shelf,
+        widget.sharing,
         widget.clearing,
         widget.settings,
       ]),
@@ -385,7 +394,16 @@ class _PanelSceneState extends State<PanelScene>
               tabs: _tabsFor(PanelPage.shelf),
               onDragOut: widget.onDragOut!,
               onPick: widget.onCopyFromShelf!,
+              onShare: widget.sharing == null ? null : widget.onShare,
+              sharing: widget.sharing?.count ?? 0,
+              onShowSharing: () => page.value = PanelPage.share,
               onDone: () => page.value = PanelPage.history,
+            ),
+            PanelPage.share when widget.sharing != null => ShareView(
+              key: const ValueKey(PanelPage.share),
+              sharing: widget.sharing!,
+              hasMaterial: _hasMaterial,
+              onDone: () => page.value = PanelPage.shelf,
             ),
             PanelPage.help => HelpView(
               key: const ValueKey(PanelPage.help),
@@ -398,6 +416,7 @@ class _PanelSceneState extends State<PanelScene>
             PanelPage.about ||
             PanelPage.settings ||
             PanelPage.snippets ||
+            PanelPage.share ||
             PanelPage.shelf => const SizedBox.shrink(),
           },
         ),
@@ -418,6 +437,7 @@ class _PanelSceneState extends State<PanelScene>
         current: current,
         onOpen: _show,
         shelfCount: widget.shelf?.items.length,
+        isSharing: widget.sharing?.isSharing ?? false,
         hasSnippets: _hasSnippets,
         hasSettings: widget.buildSettings != null,
         updateAvailable: widget.updates?.hasUpdate ?? false,

@@ -112,6 +112,17 @@ other on your Wi-Fi or wired network and talk directly, encrypted.
 - Files stay where they are; the shelf remembers the place, and dragging one
   out makes a copy. Taking one off the shelf never deletes it.
 - The shelf is still there after a restart. It is not synced.
+- Tick several, or Ctrl+click (Cmd+click) and Shift+click them, then drag,
+  paste, share or take off just those.
+
+**Share with a phone (Windows and macOS)**
+
+- **Share with a Phone** on the shelf shows a QR code. Scan it with the phone's
+  camera, and the files open in its browser: pictures, videos, PDFs and texts
+  to look at, and everything to download, one by one or as a zip. The phone
+  needs no app, only the same Wi-Fi or network.
+- Sharing stops when you press **Stop Sharing**, after 30 minutes without use,
+  and when PasteHive quits. While it is on, every tab shows it.
 
 **Easy to find your way around**
 
@@ -272,7 +283,7 @@ Things to know:
 | Ctrl+Enter, Ctrl+click (Cmd) | Mark an entry, to paste several |
 | Ctrl+Alt+N (Control-Option-N) | Paste the next of the marked entries, from any app |
 | Ctrl+S (Cmd+S) | Save the selected text as a snippet |
-| Ctrl+D (Cmd+D) | Open the shelf |
+| Ctrl+D (Cmd+D) | Open the shelf; there, Space or Ctrl+click selects, Ctrl+A selects all |
 | Ctrl+, (Cmd+,) | Open the settings |
 | Ctrl+/ (Cmd+/) | Show tips and shortcuts |
 | Ctrl+O (Cmd+O) | Open the snippets; there, Ctrl+N makes one and Ctrl+E edits one |
@@ -300,6 +311,11 @@ nothing is pasted there; the entry is still on the clipboard.
   derives its keys from that and the group's key together (HKDF-SHA256), and
   encrypts every message with ChaCha20-Poly1305. A device without the group's
   key can neither join nor read.
+- **Sharing with a phone is not encrypted.** It is plain HTTP on the local
+  network, because browsers warn about a certificate made at home. The address
+  holds a secret that is new each time: whoever has the code, or can listen in
+  on the network, can get the files that are shared, and no others. Share on a
+  network you trust.
 - **Visible on your network while sync is on.** Devices announce themselves by
   name over UDP (port 45817, multicast group 239.255.77.67 and broadcast) so
   that others on the same network can find them. What you copy is sent only

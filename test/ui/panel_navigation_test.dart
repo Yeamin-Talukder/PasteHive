@@ -6,6 +6,7 @@ import 'package:pastehive/src/app.dart';
 import 'package:pastehive/src/app_shell.dart';
 import 'package:pastehive/src/history/clipboard_history.dart';
 import 'package:pastehive/src/settings/app_settings.dart';
+import 'package:pastehive/src/share/phone_share.dart';
 import 'package:pastehive/src/shelf/shelf.dart';
 import 'package:pastehive/src/shell/panel_controller.dart';
 import 'package:pastehive/src/snippets/snippets.dart';
@@ -51,6 +52,11 @@ void main() {
             onQuit: () async {},
           )
           ..shelf = Shelf()
+          ..sharing = PhoneShare(
+            findAddresses: () async => const [
+              (network: 'Wi-Fi', address: '127.0.0.1'),
+            ],
+          )
           ..snippets = SnippetLibrary();
     addTearDown(shell.panel.dispose);
   });
@@ -237,5 +243,40 @@ void main() {
       openingHint(const AppSettings(openShortcut: '', edge: PanelEdge.off)),
       contains('icon'),
     );
+  });
+
+  testWidgets('shares from the shelf, says so everywhere, and stops', (
+    tester,
+  ) async {
+    await tester.runAsync(() => shell.shelf!.add(text: 'for the phone'));
+    await open(tester);
+    await tester.tap(find.text('Shelf'));
+    await tester.pumpAndSettle();
+    // A real server needs real time to start.
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Share with a Phone'));
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    });
+    await tester.pumpAndSettle();
+    expect(shell.sharing!.url, startsWith('http://127.0.0.1:'));
+    expect(find.text(shell.sharing!.url!), findsOneWidget);
+    expect(find.bySemanticsLabel('QR code of the text'), findsOneWidget);
+    expect(find.text('Waiting for a phone…'), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(shell.page.value, PanelPage.shelf);
+    expect(shell.sharing!.isSharing, isTrue);
+    await tester.tap(find.text('Clipboard'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Sharing with a phone. Show the code'));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Stop Sharing'));
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    });
+    await tester.pumpAndSettle();
+    expect(shell.sharing!.isSharing, isFalse);
+    expect(find.byTooltip('Sharing with a phone. Show the code'), findsNothing);
   });
 }
