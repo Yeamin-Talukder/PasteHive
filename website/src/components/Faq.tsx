@@ -22,6 +22,14 @@ const QUESTIONS = [
     a: "Yes, for text, pictures and files, once the devices are paired.",
   },
   {
+    q: "Can I send files to a phone that does not have PasteHive?",
+    a: "Yes, from Windows or a Mac. Put them on the shelf, press Share with a Phone and scan the code with the phone’s camera. They open in its browser, to look at or download. Both have to be on the same network, and the files are not encrypted on the way.",
+  },
+  {
+    q: "The phone does not open the shared page. Why?",
+    a: "Check that it is on the same Wi-Fi as the computer, and that the computer’s firewall allows PasteHive. Some guest and office networks keep devices apart, and there it cannot work.",
+  },
+  {
     q: "Are the shelf and my snippets synced too?",
     a: "Not yet. They stay on the computer where you made them, and the Android app does not have them.",
   },

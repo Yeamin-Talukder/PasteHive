@@ -64,6 +64,12 @@ const SHORTCUTS: Shortcut[] = [
   },
   { keys: [["Ctrl", "O"]], mac: ["⌘", "O"], does: "Open the snippets" },
   { keys: [["Ctrl", "D"]], mac: ["⌘", "D"], does: "Open the shelf" },
+  { keys: [["Space"]], does: "On the shelf: select an item, or let it go" },
+  {
+    keys: [["Ctrl", "A"]],
+    mac: ["⌘", "A"],
+    does: "On the shelf: select everything",
+  },
   {
     keys: [["Ctrl", "/"]],
     mac: ["⌘", "/"],

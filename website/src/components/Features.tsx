@@ -12,10 +12,12 @@ import {
   CopyCheck,
   EyeOff,
   FolderHeart,
+  Eye,
   FolderInput,
   History,
   Layers,
   ListChecks,
+  LockOpen,
   type LucideIcon,
   MousePointer2,
   Pin,
@@ -26,6 +28,7 @@ import {
   Search,
   Settings,
   Share2,
+  Smartphone,
   Trash2,
   Undo2,
   Users,
@@ -34,6 +37,7 @@ import {
 import screenshotDark from "@/assets/screenshot-dark.png";
 import screenshotSync from "@/assets/screenshot-sync.png";
 import { ShelfDemo, SnippetDemo } from "./NewFeatures";
+import { ShareDemo } from "./ShareDemo";
 import { KindTile } from "./hero/parts";
 import type { Kind } from "./hero/model";
 import { LogoMark } from "./icons";
@@ -376,8 +380,9 @@ export function Features() {
         eyebrow="Features"
         title="Everything you copy, where you need it."
       >
-        A history you can search, a shelf for files, texts that fill
-        themselves in, and sync between your own devices.
+        A history you can search, a shelf for files, a code that opens them
+        on a phone, texts that fill themselves in, and sync between your own
+        devices.
       </SectionHeading>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
@@ -503,6 +508,45 @@ export function Features() {
           </Card>
         </Reveal>
 
+        <Reveal className="lg:col-span-12">
+          <Card className="h-full p-6 sm:p-7">
+            <CardTitle kicker="New in 1.2 / Share with a phone">
+              Scan a code. The files open on the phone.
+            </CardTitle>
+            <div className="grid grid-cols-1 gap-x-10 gap-y-6 lg:grid-cols-12">
+              <div className="lg:col-span-7">
+                <ShareDemo />
+                <p className="mt-4 text-[0.93rem] leading-relaxed text-dim">
+                  Try it: tick what the phone should get. For Windows and
+                  macOS; the phone can be any with a camera and a browser.
+                </p>
+              </div>
+              <div className="lg:col-span-5">
+                <Points
+                  items={[
+                    {
+                      icon: Smartphone,
+                      text: "The phone needs no app, only the same Wi-Fi or network as the computer.",
+                    },
+                    {
+                      icon: Eye,
+                      text: "Look at pictures, videos, PDFs and text files in the phone’s browser, or download them: one by one, or all together as a zip.",
+                    },
+                    {
+                      icon: Power,
+                      text: "Only what you chose can be reached, at an address with a new secret each time. Sharing ends when you stop it, after 30 minutes without use, or when PasteHive quits.",
+                    },
+                    {
+                      icon: LockOpen,
+                      text: "Files shared this way are not encrypted on their way, and anyone with the code can open them until you stop. Share on a network you trust.",
+                    },
+                  ]}
+                />
+              </div>
+            </div>
+          </Card>
+        </Reveal>
+
         <Reveal className="lg:col-span-7">
           <Card className="h-full p-6 sm:p-7">
             <CardTitle kicker="New in 1.1 / Snippets">
@@ -547,6 +591,10 @@ export function Features() {
                 {
                   icon: FolderInput,
                   text: "Drag files, folders or text to the top of the screen, go where you need them, and drag them out: one at a time or all together.",
+                },
+                {
+                  icon: ListChecks,
+                  text: "New in 1.2: select several things, then drag, paste, share or take off just those.",
                 },
                 {
                   icon: Power,

@@ -3,6 +3,7 @@ import {
   Download,
   FileLock2,
   KeyRound,
+  LockOpen,
   type LucideIcon,
   Radio,
   SearchCheck,
@@ -28,11 +29,11 @@ const FACTS: Fact[] = [
   {
     icon: CloudOff,
     title: "No cloud, no account, no telemetry.",
-    body: "Your clipboard goes only to devices you have accepted, directly over your own network. There is no PasteHive server.",
+    body: "Your clipboard goes only to devices you have accepted, and to a phone when you share something with it, directly over your own network. There is no PasteHive server.",
   },
   {
     icon: KeyRound,
-    title: "Encrypted in transit.",
+    title: "Sync is encrypted in transit.",
     body: (
       <>
         Each connection does a fresh <Mono>X25519</Mono> key exchange, derives
@@ -54,6 +55,12 @@ const FACTS: Fact[] = [
         to devices you have accepted.
       </>
     ),
+    caveat: true,
+  },
+  {
+    icon: LockOpen,
+    title: "Sharing with a phone is not encrypted.",
+    body: "While you share, anyone who has the code or its link, or who can listen in on the network, can get the files you chose, and no others. The address holds a new secret each time and stops working when sharing ends. Share on a network you trust.",
     caveat: true,
   },
   {
@@ -102,7 +109,8 @@ export function Privacy() {
           <Reveal
             key={fact.title}
             delay={(index % 3) * 0.07}
-            className="lg:col-span-2"
+            // Seven cards: a row of three, then two rows of two.
+            className={index < 3 ? "lg:col-span-2" : "lg:col-span-3"}
           >
             <Card as="article" className="h-full p-6 sm:p-7">
               <div className="mb-5 flex items-center justify-between">

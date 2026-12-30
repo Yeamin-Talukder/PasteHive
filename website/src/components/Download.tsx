@@ -34,8 +34,8 @@ const PLATFORMS: Platform[] = [
     icon: <WindowsIcon className="h-6 w-6" />,
     status: "Most tested",
     maturity:
-      "The most used build. What is new in 1.1 has been tested automatically, not yet by hand.",
-    gets: "Background panel, history, paste into the previous app, shelf, snippets, sync.",
+      "The most used build. What is new in 1.1 and 1.2 has been tested automatically, not yet by hand.",
+    gets: "Background panel, history, paste into the previous app, shelf, sharing with a phone, snippets, sync.",
     file: "Zip",
   },
   {
@@ -45,7 +45,7 @@ const PLATFORMS: Platform[] = [
     status: "Less tested",
     maturity:
       "Release builds pass the app’s self-checks; less tested on real hardware.",
-    gets: "Background panel, history, paste, shelf, snippets, sync.",
+    gets: "Background panel, history, paste, shelf, sharing with a phone, snippets, sync.",
     file: "App bundle",
     notes: ["Pasting needs the Accessibility permission."],
   },
@@ -60,7 +60,7 @@ const PLATFORMS: Platform[] = [
     notes: [
       "Android does not let an app watch the clipboard in the background: PasteHive reads it each time the app comes to the front, and takes text from Share and the text-selection menu. An optional accessibility service sends what you copy by itself.",
       "While sync is on, a notification keeps the connection alive.",
-      "The shelf, snippets and text tools are on computers only.",
+      "The shelf, snippets and text tools are on computers only. Files a computer shares by code open in the phone’s browser, without the app.",
     ],
   },
   {
